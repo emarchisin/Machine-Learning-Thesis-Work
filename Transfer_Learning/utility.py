@@ -45,13 +45,13 @@ class Utils:
         self.y_std = None
         self.args= args
         self.windowed_dataset_path = ""
-        
         if self.target_cols[0] in self.inp_cols:
             self.all_io_cols = self.inp_cols
         else:
             self.all_io_cols = self.inp_cols + self.target_cols
-        # print("all_io_cols: ", self.all_io_cols)    
-        self.chloro_sub_index = self.all_io_cols.index('Chla_ugL') #index within the all_io_cols
+        # TODO: do not hard code the names!
+        # print("all_io_cols: ", self.all_io_cols)   
+        self.chloro_sub_index = self.all_io_cols.index('poc') #index within the all_io_cols
         
         self.chloro_index = 0 #index within the original set of columns
     
@@ -163,19 +163,21 @@ class Utils:
             
             lakename, dtype = lake.split('_')
                 
-            df_temp = df[(df['Lake']==lakename) & (df['DataType']==dtype)].reset_index(drop=True)
+            # df_temp = df[(df['Lake']==lakename) & (df['DataType']==dtype)].reset_index(drop=True)
             
-            if dtype=='modeled':
-                modelruntype="GLMAED_calibrated_observed_met"
-                df_temp = df_temp[df_temp['ModelRunType']==modelruntype].reset_index(drop=True)
-            
+            # if dtype=='modeled':
+            #     modelruntype="GLMAED_calibrated_observed_met"
+            #     df_temp = df_temp[df_temp['ModelRunType']==modelruntype].reset_index(drop=True)
+            df_temp = df.copy(deep=True)
             num_samples = df_temp.shape[0]
             
             train_frac = train_fractions[ind]
             val_frac = val_fractions[ind]
             test_frac = test_fractions[ind]
             
+          
             lakefile = lakename + "_" + dtype + '_' + str(self.window) + '_' + split +'_.pkl'
+            
             lake_path = os.path.join(windowed_dataset_path, lakefile)
             
             train_end_index = int(train_frac*num_samples)
@@ -189,17 +191,17 @@ class Utils:
                     train_df = self.apply_noise(train_df)
                 # print("noisy data: ", train_df.loc[100:200, self.inp_cols])
                 self.train_size = train_df.shape[0]
-                self.train_dates = train_df.DateTime.values
+                self.train_dates = train_df.datetime.values
                 
                 
             elif split=='val':
                 train_df = df_temp.iloc[train_end_index:val_end_index, :].reset_index(drop='true')
                 self.val_size = train_df.shape[0]
-                self.val_dates = train_df.DateTime.values
+                self.val_dates = train_df.datetime.values
             else:
                 train_df = df_temp.iloc[val_end_index:test_end_index, :].reset_index(drop='true')
                 self.test_size = train_df.shape[0]
-                self.test_dates = train_df.DateTime.values
+                self.test_dates = train_df.datetime.values
                     
             if os.path.exists(lake_path):
                 print(f"Windowed dataset already exists for lake {lakename}, skipping windowing ...")

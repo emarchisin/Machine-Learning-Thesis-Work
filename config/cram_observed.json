@@ -1,8 +1,0 @@
-{
-    "train_lakes": ["CRAM_observed"],
-    "train_fractions": [0.4],
-    "val_lakes": ["CRAM_observed"],
-    "val_fractions": [0.0],
-    "test_lakes": ["CRAM_observed"],
-    "test_fractions": [0.3]
-}

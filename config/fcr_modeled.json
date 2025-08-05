@@ -1,8 +1,0 @@
-{
-    "train_lakes": ["FCR_modeled"],
-    "train_fractions": [0.7],
-    "val_lakes": ["FCR_modeled"],
-    "val_fractions": [0.0],
-    "test_lakes": ["FCR_modeled"],
-    "test_fractions": [0.3]
-}

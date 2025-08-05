@@ -1,13 +1,13 @@
 PROJECT_NAME="pretrain_tf" 
-DEVICE=$1
-LAKE_CONFIG=$2
-MODEL_TYPE=$3
-LEARNING_RATE=$4
-RUN_NAME=$5
+DEVICE=0
+LAKE_CONFIG=config.json
+MODEL_TYPE=lstm
+LEARNING_RATE=0.001
+RUN_NAME="test_lstm"
 
 EPOCHS=100
-LOOKBACK_WINDOW=21
-HORIZON_WINDOW=14
+LOOKBACK_WINDOW=24
+HORIZON_WINDOW=1
 LABEL_LEN=7
 DROPOUT=0.01
 WD=0.001
@@ -28,3 +28,4 @@ python -u executor.py \
        --learning_rate $LEARNING_RATE \
        --model_type $MODEL_TYPE \
        --horizon_csv_path ./horizon_csv_${MODEL} \
+       --source_filename "mendota_observed.csv"

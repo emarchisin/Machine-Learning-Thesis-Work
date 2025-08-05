@@ -143,16 +143,18 @@ else:
     excluded_features = args.flag_feature
     
 # define the feature,date and flag columns
-cols_to_exclude_from_features = ["Lake","Site","Depth_m","DataType","ModelRunType"] + excluded_features
-features_col = df.columns.difference(cols_to_exclude_from_features)
-features_col = [feat for feat in features_col if not 'flag' in feat.lower() and feat!='DateTime']
+# cols_to_exclude_from_features = ["Lake","Site","Depth_m","DataType","ModelRunType"] + excluded_features
+# features_col = df.columns.difference(cols_to_exclude_from_features)
+# features_col = [feat for feat in features_col if not 'flag' in feat.lower() and feat!='DateTime']
+features_col = [feat for feat in df.columns if feat!='datetime']
 
 print("included features: ", features_col)
 
-date_col = ['DateTime']
-target_col = ['Chla_ugL']
-
-df.DateTime = df.DateTime.astype('datetime64[ns]')
+date_col = ['datetime']
+target_col = ['poc']
+ 
+ # TODO: do not har code the names!
+df.datetime = df.datetime.astype('datetime64[ns]')
 train_df = df.copy(deep=True)
 
 flag_cols = [col for col in train_df.columns if col.startswith('Flag')]
@@ -169,7 +171,7 @@ utils = Utils(num_features=num_features,
               args=args,
               stride=1)
 
-utils.chloro_index = df.columns.tolist().index('Chla_ugL')
+utils.chloro_index = df.columns.tolist().index('poc')
 
 '''
 split and create windowed dataset or load one 
@@ -185,6 +187,11 @@ test_X, test_lake_names = utils.split_and_window(df, config, data_path, split='t
 '''
 normalize the data
 '''
+# print("Type:", type(df))
+# print("Dtype:", df.dtypes)
+# print("Shape:", df.shape)
+
+
 train_X = torch.from_numpy(train_X).type(torch.Tensor)
 test_X = torch.from_numpy(test_X).type(torch.Tensor)
 

@@ -1,8 +1,8 @@
 {
-    "train_lakes": ["FCR_observed", "FCR_modeled", "Sunapee_modeled", "Mendota_modeled", "BARC_observed", "CRAM_observed", "LIRO_observed", "PRLA_observed", "PRPO_observed", "SUGG_observed", "TOOK_observed"],
-    "train_fractions": [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7],
-    "val_lakes": ["FCR_observed", "FCR_modeled", "Sunapee_modeled", "Mendota_modeled", "BARC_observed", "CRAM_observed", "LIRO_observed", "PRLA_observed", "PRPO_observed", "SUGG_observed", "TOOK_observed"],
-    "val_fractions": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-    "test_lakes": ["FCR_observed", "FCR_modeled", "Sunapee_modeled", "Mendota_modeled", "BARC_observed", "CRAM_observed", "LIRO_observed", "PRLA_observed", "PRPO_observed", "SUGG_observed", "TOOK_observed"],
-    "test_fractions": [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]
+    "train_lakes": ["mendota_observed"],
+    "train_fractions": [0.7],
+    "val_lakes": ["mendota_observed"],
+    "val_fractions": [0.0],
+    "test_lakes": ["mendota_observed"],
+    "test_fractions": [0.3]
 }
