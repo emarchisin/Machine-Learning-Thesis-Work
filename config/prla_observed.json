@@ -1,0 +1,8 @@
+{
+    "train_lakes": ["PRLA_observed"],
+    "train_fractions": [0.7],
+    "val_lakes": ["PRLA_observed"],
+    "val_fractions": [0.0],
+    "test_lakes": ["PRLA_observed"],
+    "test_fractions": [0.3]
+}

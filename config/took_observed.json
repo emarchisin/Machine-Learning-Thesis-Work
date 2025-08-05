@@ -1,0 +1,8 @@
+{
+    "train_lakes": ["TOOK_observed"],
+    "train_fractions": [0.7],
+    "val_lakes": ["TOOK_observed"],
+    "val_fractions": [0.0],
+    "test_lakes": ["TOOK_observed"],
+    "test_fractions": [0.3]
+}

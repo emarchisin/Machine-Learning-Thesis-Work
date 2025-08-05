@@ -1,0 +1,8 @@
+{
+    "train_lakes": ["Mendota_modeled"],
+    "train_fractions": [0.7],
+    "val_lakes": ["Mendota_modeled"],
+    "val_fractions": [0.0],
+    "test_lakes": ["Mendota_modeled"],
+    "test_fractions": [0.3]
+}

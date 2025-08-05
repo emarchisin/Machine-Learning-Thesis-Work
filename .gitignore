@@ -1,0 +1,9 @@
+*.csv
+*.pkl
+*.pth
+*.ipynb_checkpoints*
+*__pycache__*
+./LSTM/wandb/
+*models*
+*/train_checkpoints/*
+*/wandb/
