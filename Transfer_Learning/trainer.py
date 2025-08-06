@@ -133,7 +133,10 @@ class Trainer():
                                          Y_train, 
                                          X_test, 
                                          Y_test,
-                                         args)
+                                         args,
+                                         X_val,
+                                         Y_val,
+                                         )
 
     def train_lstm_model(self,
                         X_train, 
@@ -246,6 +249,7 @@ class Trainer():
         testing_set = Dataset(X_test, Y_test, M_x_test, M_y_test)
         testing_generator = torch.utils.data.DataLoader(testing_set, **params)
         
+        # ----------------------------------------
         n_batches = len(training_generator)
         
         optimizer = optim.Adam(self.model.parameters(), lr=self.learning_rate, weight_decay=config.weight_decay)
@@ -362,9 +366,9 @@ class Trainer():
             
             wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
             wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
-            wandb.finish()
+            
 
-        return train_eval_dict, test_eval_dict
+        return train_eval_dict, test_eval_dict, val_eval_dict
 
     def train_tf_model(self,
                     X_train, 
@@ -711,9 +715,8 @@ class Trainer():
         predtable, _, _ = self.utils.predictionTable(pred_df=pred, gt_values=gt_values, split=split)
         eval_dict['horizon_pred_table'] = predtable
         eval_dict['horizon_gt_values'] = gt_values
-
+        
         # rmse_values = self.utils.compute_horizon_rmse(T_pred_table=predtable, gt_values=gt_values, train_or_val=split)
-
         return eval_dict
     
     def perform_zero_shot(self, X_train, Y_train, X_test, Y_test, X_val=None, Y_val=None):
@@ -789,6 +792,7 @@ class Trainer():
 
         rmse_values=self.utils.compute_horizon_rmse(eval_dict, train_or_val)
         err_std = rmse_values.STD.values
+        
         self.utils.plotTable(eval_dict, train_or_val, err_std)
 
         rmses = []

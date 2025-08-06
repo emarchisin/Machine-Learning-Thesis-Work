@@ -493,8 +493,8 @@ class Utils:
         Plot the prediction table
         '''
         x_plot = eval_ls[0]['plot_table'].columns.values
+        x_plot = [pd.Timestamp(d).strftime('%Y-%m-%d %H:%M') for d in x_plot]
         
-        x_plot = [str(d).split('T')[0] for d in x_plot]
         fig,ax = plt.subplots()
         
         fig.set_figheight(5)
@@ -527,7 +527,7 @@ class Utils:
             std_predictions = plot_std_df.loc[t, :].values
             
             # print(f"x_plot being plot is = {x_plot[300:450]}")
-            ax.plot(x_plot, mean_predictions, linestyle='--', label='T+'+str(t))
+            ax.plot(x_plot, mean_predictions, linestyle='-', label='T+'+str(t))
             
             lower_bounds = mean_predictions - 1.96*err_std[t-1]
             upper_bounds = mean_predictions + 1.96*err_std[t-1]
@@ -536,9 +536,10 @@ class Utils:
         # print(f"x_plot = {len(x_plot)}")
         # print(f"plot_gt = {plot_gt.shape}")
         plot_gt = eval_ls[0]['plot_gt_values']
-        ax.plot(x_plot, plot_gt, linestyle='--', label='Ground-truth')
+        ax.plot(x_plot, plot_gt, linestyle='-', label='Ground-truth')
+
         ax.set_xlabel('Timeline')
-        ax.set_ylabel('Chlorophyll T+n predictions')
+        ax.set_ylabel('Variable')
         
         if len(x_plot)>6*365:
             every_nth = 200
@@ -550,13 +551,15 @@ class Utils:
             if n % every_nth != 0:
                 label.set_visible(False)
 
-        ax.set_xticklabels(x_plot, rotation=90)
+        ax.set_xticklabels(x_plot, rotation=45)
         plt.legend()
         
         title = 'T+n Prediction Performance on {} data'.format(train_or_val)
         plt.tight_layout()
         plt.title(title, y=1.02)
+        # plt.savefig(f"./plot_{train_or_val}.pdf")
         wandb.log({title: wandb.Image(plt)})
+        
         plt.close()
     
     def compute_horizon_rmse(self, eval_ls, train_or_val):

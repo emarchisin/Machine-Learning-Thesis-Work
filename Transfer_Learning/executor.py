@@ -182,33 +182,35 @@ data_path = os.path.join(args.root_path, args.data_path)
 Train-test split and then window each split
 '''
 train_X, train_lake_names = utils.split_and_window(df, config, data_path, split='train')
+val_X, val_lake_names = utils.split_and_window(df, config, data_path, split='val')
 test_X, test_lake_names = utils.split_and_window(df, config, data_path, split='test')
 
 '''
 normalize the data
 '''
-# print("Type:", type(df))
-# print("Dtype:", df.dtypes)
-# print("Shape:", df.shape)
-
 
 train_X = torch.from_numpy(train_X).type(torch.Tensor)
 test_X = torch.from_numpy(test_X).type(torch.Tensor)
+val_X = torch.from_numpy(val_X).type(torch.Tensor)
 
 train_X = utils.normalize_tensor(train_X, use_stat=False)
 test_X = utils.normalize_tensor(test_X, use_stat=True)
+val_X = utils.normalize_tensor(val_X, use_stat=True)
 
 '''
 extract the output
 '''
 X_train, Y_train = utils.extract_io(train_X, model=args.model_type)
 X_test, Y_test = utils.extract_io(test_X, model=args.model_type)
+X_val, Y_val = utils.extract_io(val_X, model=args.model_type)
+
 
 start_seed = 2000
 seeds = [start_seed + 20 for i in range(args.ntrials)]
 
 train_dicts = []
 test_dicts = []
+val_dicts = []
 
 base_run_name = args.run_name
 
@@ -241,19 +243,40 @@ if args.task_name=='pretrain':
     Starting to train
     '''
     trainer = Trainer(vars(args), model, utils)
-    train_eval_dict, test_eval_dict = trainer.train_model(X_train=X_train,
+    train_eval_dict, test_eval_dict, val_eval_dict = trainer.train_model(
+                                                          X_train=X_train,
                                                           Y_train=Y_train,
                                                           X_test=X_test,
                                                           Y_test=Y_test,
+                                                          args=vars(args),
+                                                          X_val=X_val,
+                                                          Y_val=Y_val,
                                                           train_lake_names=train_lake_names, 
-                                                          args=vars(args))
+                                                          )
+
+    train_dicts.append(train_eval_dict)
+    test_dicts.append(test_eval_dict)
+    val_dicts.append(val_eval_dict)
 
     ckpt_name = args.ckpt_name +'.pth'
-
     model_path = os.path.join(train_checkpoints_dir, ckpt_name)
     print(f"model_path = {model_path}")
 
     torch.save(model, model_path)
+
+    '''
+    plot the mean predictions with the corresponding error bars
+    '''
+    args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
+
+    # config = init_wandb(vars(args), args.task_neame)
+
+    trainer.evaluate_uncertainty(args=vars(args), eval_dict=train_dicts, train_or_val='train')
+    trainer.evaluate_uncertainty(args=vars(args), eval_dict=val_dicts, train_or_val='val')
+    trainer.evaluate_uncertainty(args=vars(args), eval_dict=test_dicts, train_or_val='test')
+    wandb.finish()
+    print(f"Done with model {args.task_name} ")
+
     
 elif args.task_name=='finetune':
     
