@@ -587,6 +587,7 @@ class Utils:
             
         filename = '{}_{}_days_{}_{}.csv'.format(train_or_val, self.output_window, self.lake, self.args.run_name.partition('_2')[0])
         path = os.path.join(self.horizon_csv_path, filename)
+        os.makedirs(self.horizon_csv_path, exist_ok=True)
         rmse_values.to_csv(path, index=False)
 
         y = rmse_values.RMSE.values.tolist()

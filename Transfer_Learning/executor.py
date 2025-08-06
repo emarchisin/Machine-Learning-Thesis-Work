@@ -45,7 +45,7 @@ parser.add_argument('--ckpt_name', type=str, default='ckpt_latest', help='name o
 parser.add_argument('--lookback_window', type=int, default=21, help='Input window')
 parser.add_argument('--horizon_window', type=int, default=14, help='Output window')
 parser.add_argument('--label_len', type=int, default=7, help='Input length to the decoder')
-parser.add_argument('--horizon_range', nargs='+', type=int, default=[7, 14], help='List of integers')
+parser.add_argument('--horizon_range', nargs='+', type=int, default=[1], help='List of integers')
 
 # model define
 parser.add_argument('--model_type', type=str, default='lstm', help='type of model - lstm or transformer')
@@ -340,7 +340,7 @@ elif args.task_name=='zeroshot':
     '''
     Load already pre-trained model
     '''
-    model = torch.load(load_model_path)
+    model = torch.load(load_model_path, weights_only=False)
     
     run_name = args.run_name + "_trial_{}_{}_{}"
     
