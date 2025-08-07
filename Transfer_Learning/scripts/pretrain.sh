@@ -7,7 +7,7 @@ RUN_NAME="test_lstm"
 
 EPOCHS=1
 LOOKBACK_WINDOW=24
-HORIZON_WINDOW=6
+HORIZON_WINDOW=2
 LABEL_LEN=7
 DROPOUT=0.01
 WD=0.001
@@ -28,4 +28,6 @@ python -u executor.py \
        --learning_rate $LEARNING_RATE \
        --model_type $MODEL_TYPE \
        --horizon_csv_path ./horizon_csv_${MODEL} \
-       --source_filename "mendota_observed.csv"
+       --source_filename "mendota_observed.csv" \
+       --target_cols poc DO_filled secchi_m
+       

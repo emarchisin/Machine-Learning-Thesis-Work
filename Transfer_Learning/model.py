@@ -220,7 +220,8 @@ class seq2seq(nn.Module):
             
         out_cloned = outputs.clone()
 
-        out_cloned[:, :, 0] = torch.clamp(outputs[:, :, 0], min=alpha)
+        # out_cloned[:, :, 0] = torch.clamp(outputs[:, :, 0], min=alpha)
+        out_cloned = torch.clamp(outputs, min=alpha)
         
         return out_cloned
     

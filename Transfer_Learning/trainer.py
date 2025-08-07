@@ -92,10 +92,11 @@ class Trainer():
         self.model = self.model.to(self.device)
         
         # get chloro bound
-        self.std_chloro = self.utils.feat_std[:, :, self.utils.chloro_sub_index].unsqueeze(1).to(self.device) 
-        self.mean_chloro = self.utils.feat_mean[:, :, self.utils.chloro_sub_index].unsqueeze(1).to(self.device) 
-        self.alpha = (-self.mean_chloro/self.std_chloro)[:, :, 0]
+        self.std_targets = self.utils.feat_std[:, :, self.utils.targets_sub_index].to(self.device) 
+        self.mean_targets = self.utils.feat_mean[:, :, self.utils.targets_sub_index].to(self.device) 
     
+        self.alpha = (-self.mean_targets/self.std_targets)
+        
     def compute_loss(self, target, pred, mask):
         loss = (pred - target) ** 2
         loss = (loss * mask).sum() / mask.sum()
@@ -215,6 +216,7 @@ class Trainer():
         X_train = torch.nan_to_num(X_train)
         Y_train = torch.nan_to_num(Y_train)
         
+        
         training_set = Dataset(X_train, Y_train, M_x, M_y)
         training_generator = torch.utils.data.DataLoader(training_set, **params)
         
@@ -264,10 +266,6 @@ class Trainer():
                                                         steps_per_epoch=n_batches, 
                                                         verbose=False)
         
-        # get chloro bound
-        self.std_chloro = self.utils.feat_std[:, :, self.utils.chloro_sub_index].unsqueeze(1).to(self.device) 
-        self.mean_chloro = self.utils.feat_mean[:, :, self.utils.chloro_sub_index].unsqueeze(1).to(self.device) 
-        self.alpha = (-self.mean_chloro/self.std_chloro)[:, :, 0]
         
         wandb.watch(self.model.encoder)
         
@@ -275,7 +273,7 @@ class Trainer():
         
         torch.autograd.set_detect_anomaly(True)
         
-        
+        # ----------------------------------------
         with trange(n_epochs) as tr:
             for it in tr:
 
@@ -358,17 +356,34 @@ class Trainer():
         
         with torch.no_grad():
             if X_val is not None:
-                val_eval_dict = self.evaluate_and_plot(test_generator=validation_generator, split='val')
-                wandb.summary['val_rmse'] = val_eval_dict["rmse"].item()
+                val_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=validation_generator, split='val')
+                # for i, ed in enumerate(val_eval_dicts):
+                #     wandb.summary[f'val_rmse_target_{i}'] = ed["rmse"].item()
+                # wandb.summary['val_rmse_avg'] = np.mean([ed["rmse"].item() for ed in val_eval_dicts])
+
+            train_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=training_generator, split='train')
+            # for i, ed in enumerate(train_eval_dicts):
+            #     wandb.summary[f'train_rmse_target_{i}'] = ed["rmse"].item()
+            # wandb.summary['train_rmse_avg'] = np.mean([ed["rmse"].item() for ed in train_eval_dicts])
+
+            test_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=testing_generator, split='test')
+            # for i, ed in enumerate(test_eval_dicts):
+            #     wandb.summary[f'test_rmse_target_{i}'] = ed["rmse"].item()
+            # wandb.summary['test_rmse_avg'] = np.mean([ed["rmse"].item() for ed in test_eval_dicts])
+
+        # with torch.no_grad():
+        #     if X_val is not None:
+        #         val_eval_dict = self.evaluate_and_plot_multivariate(test_generator=validation_generator, split='val')
+        #         wandb.summary['val_rmse'] = val_eval_dict["rmse"].item()
                 
-            train_eval_dict = self.evaluate_and_plot(test_generator=training_generator, split='train')
-            test_eval_dict = self.evaluate_and_plot(test_generator=testing_generator, split='test')
+        #     train_eval_dict = self.evaluate_and_plot_multivariate(test_generator=training_generator, split='train')
+        #     test_eval_dict = self.evaluate_and_plot_multivariate(test_generator=testing_generator, split='test')
             
-            wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
-            wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
+        #     wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
+        #     wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
             
 
-        return train_eval_dict, test_eval_dict, val_eval_dict
+        return train_eval_dicts, test_eval_dicts, val_eval_dicts
 
     def train_tf_model(self,
                     X_train, 
@@ -666,8 +681,8 @@ class Trainer():
         
         if unnorm:
             # unnormalize the data
-            y_pred = y_pred*self.std_chloro + self.mean_chloro
-            Y_test = Y_test*self.std_chloro + self.mean_chloro
+            y_pred = y_pred*self.std_targets + self.mean_targets
+            Y_test = Y_test*self.std_targets + self.mean_targets
 
         sqred_err = (y_pred-Y_test)**2#.mean())**0.5
         rmse = ((sqred_err * y_masks).sum() / y_masks.sum())**0.5
@@ -680,9 +695,34 @@ class Trainer():
         }
         return evaluate_dict
 
-    def evaluate_and_plot(self, test_generator, split):
+    def evaluate_and_plot_multivariate(self, test_generator, split):
+        """
+        Wrapper to run evaluate_and_plot() on each target independently.
+        Assumes model predicts multiple target variables.
 
-        eval_dict = self.evaluate_batch(test_generator=test_generator)
+        Returns:
+            eval_dicts: List of eval_dicts (one per target)
+        """
+
+        full_eval = self.evaluate_batch(test_generator=test_generator)
+        eval_dicts = []
+        
+        num_targets = len(self.utils.targets_index)
+        for i in range(num_targets):
+            sliced_eval_dict = {
+            k: (v[:, :, i:i+1] if isinstance(v, torch.Tensor) and v.ndim == 3 else v)
+            for k, v in full_eval.items()
+            }
+
+            eval_dict_i = self.evaluate_and_plot(sliced_eval_dict, split)
+            eval_dicts.append(eval_dict_i)
+        
+        return eval_dicts
+
+    def evaluate_and_plot(self, eval_dict, split):
+        # print("Eval dict target shape:", eval_dict['y_true'].shape)
+        # print("Max of gt_values:", gt_values.max())
+        # print("Target index:", self.utils.target_cols[i]) 
 
         masks = eval_dict['mask']
         gt_ = eval_dict['y_true']
@@ -787,17 +827,44 @@ class Trainer():
 
         return train_eval_dict, test_eval_dict
         
+    def evaluate_uncertainty_multivariate(self, args, eval_dicts, train_or_val):
+        """
+        eval_dicts: list of lists → [trial][feature]
+        Restructure into [feature][trial], then evaluate each.
+        """
 
-    def evaluate_uncertainty(self, args, eval_dict, train_or_val):
+        n_trials = len(eval_dicts)
+        n_features = len(eval_dicts[0])  # assuming each trial has the same # features
 
-        rmse_values=self.utils.compute_horizon_rmse(eval_dict, train_or_val)
+        # Restructure to [feature][trial]
+        eval_dicts_by_feature = [[] for _ in range(n_features)]
+        for trial_idx in range(n_trials):
+            for feat_idx in range(n_features):
+                eval_dicts_by_feature[feat_idx].append(eval_dicts[trial_idx][feat_idx])
+
+        all_rmses = [] # each element corresponds to a feature
+        # Evaluate uncertainty for each feature
+        for i, eval_dicts_for_feature in enumerate(eval_dicts_by_feature): #for loop over features
+            feature = self.utils.target_cols[i]
+            feature_rmses = self.evaluate_uncertainty(args, eval_dicts_for_feature, f"{train_or_val}", feature)
+            # breakpoint()
+            wandb.summary[train_or_val + "_" + feature + '_rmse'] = feature_rmses.values.mean() # mean over trials
+            wandb.summary[train_or_val + "_" + feature + '_rmse_std'] = feature_rmses.values.std()
+            all_rmses.append(feature_rmses)
+
+        # breakpoint()
+        all_rmses = np.concatenate(all_rmses)
+        wandb.summary[f"{train_or_val}_final_rmse"] = all_rmses.mean()
+        wandb.summary[f"{train_or_val}_final_rmse_std"] = all_rmses.std()
+
+    def evaluate_uncertainty(self, args, eval_dict, train_or_val, feature_id=0):
+        rmse_values=self.utils.compute_horizon_rmse(eval_dict, train_or_val, feature_id)
         err_std = rmse_values.STD.values
-        
-        self.utils.plotTable(eval_dict, train_or_val, err_std)
+        # breakpoint()
+        self.utils.plotTable(eval_dict, train_or_val, err_std, feature_id)
 
-        rmses = []
-        for trial in range(len(eval_dict)):
-            rmses.append(eval_dict[trial]['rmse'].item())
-        rmses = np.array(rmses)
-        wandb.summary[train_or_val+'_rmse'] = rmses.mean()
-        wandb.summary[train_or_val+'_rmse_std'] = rmses.std()
+        # rmses = []
+        # for trial in range(len(eval_dict)):
+        #     rmses.append(eval_dict[trial]['rmse'].item())
+        # rmses = np.array(rmses)
+        return rmse_values

@@ -107,6 +107,8 @@ parser.add_argument('--project_name', type=str, default='lstm_eval', help='proje
 parser.add_argument('--run_name', type=str, required=True, default='lstm_train', help='run name in wandb')
 parser.add_argument('--save_code', type=str, default='True', help='whether to log code in wandb or not')
 
+parser.add_argument("--target_cols", type=str, nargs='+', default=["poc"], help="Space-separated list of target variable names")
+
 args = parser.parse_args()
 
 args.run_name = args.run_name + '_' + args.model_type + '_' + args.task_name
@@ -142,18 +144,13 @@ elif args.flag_feature == ["Ch"]:
 else:
     excluded_features = args.flag_feature
     
-# define the feature,date and flag columns
-# cols_to_exclude_from_features = ["Lake","Site","Depth_m","DataType","ModelRunType"] + excluded_features
-# features_col = df.columns.difference(cols_to_exclude_from_features)
-# features_col = [feat for feat in features_col if not 'flag' in feat.lower() and feat!='DateTime']
 features_col = [feat for feat in df.columns if feat!='datetime']
 
 print("included features: ", features_col)
 
 date_col = ['datetime']
-target_col = ['poc']
+target_cols = args.target_cols
  
- # TODO: do not har code the names!
 df.datetime = df.datetime.astype('datetime64[ns]')
 train_df = df.copy(deep=True)
 
@@ -165,7 +162,7 @@ initialize utils object
 '''
 utils = Utils(num_features=num_features,
               inp_cols=features_col,
-              target_col=target_col,
+              target_cols=target_cols,
               date_col=date_col,
               flag_col=flag_cols,
               args=args,
@@ -254,6 +251,7 @@ if args.task_name=='pretrain':
                                                           train_lake_names=train_lake_names, 
                                                           )
 
+
     train_dicts.append(train_eval_dict)
     test_dicts.append(test_eval_dict)
     val_dicts.append(val_eval_dict)
@@ -271,9 +269,9 @@ if args.task_name=='pretrain':
 
     # config = init_wandb(vars(args), args.task_neame)
 
-    trainer.evaluate_uncertainty(args=vars(args), eval_dict=train_dicts, train_or_val='train')
-    trainer.evaluate_uncertainty(args=vars(args), eval_dict=val_dicts, train_or_val='val')
-    trainer.evaluate_uncertainty(args=vars(args), eval_dict=test_dicts, train_or_val='test')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=test_dicts, train_or_val='test')
     wandb.finish()
     print(f"Done with model {args.task_name} ")
 
@@ -399,7 +397,6 @@ elif args.task_name=='zeroshot':
         test_dicts.append(test_eval_dict)
 
         if trial==args.ntrials-1:
-
             '''
             plot the mean predictions with the corresponding error bars
             '''

@@ -17,7 +17,7 @@ class Utils:
     def __init__(self, 
                  num_features, 
                  inp_cols, 
-                 target_col, 
+                 target_cols, 
                  date_col,
                  flag_col,
                  args,
@@ -25,7 +25,7 @@ class Utils:
         
         self.num_features = num_features
         self.inp_cols = inp_cols
-        self.target_cols = target_col
+        self.target_cols = target_cols
         self.date_col = date_col
         self.input_window = args.lookback_window
         self.output_window = args.horizon_window
@@ -45,15 +45,18 @@ class Utils:
         self.y_std = None
         self.args= args
         self.windowed_dataset_path = ""
-        if self.target_cols[0] in self.inp_cols:
+        if all(tc in self.inp_cols for tc in self.target_cols):
             self.all_io_cols = self.inp_cols
         else:
-            self.all_io_cols = self.inp_cols + self.target_cols
-        # TODO: do not hard code the names!
-        # print("all_io_cols: ", self.all_io_cols)   
-        self.chloro_sub_index = self.all_io_cols.index('poc') #index within the all_io_cols
+            self.all_io_cols = self.inp_cols + [tc for tc in self.target_cols if tc not in self.inp_cols]
+
+
+        self.targets_sub_index = [self.target_cols.index(tc) for tc in self.target_cols]
+        self.targets_index = [self.inp_cols.index(tc) for tc in self.target_cols if tc in self.inp_cols]
+
         
-        self.chloro_index = 0 #index within the original set of columns
+        # self.chloro_sub_index = self.all_io_cols.index(self.target_cols) #index within the all_io_cols
+        # self.chloro_index = 0 #index within the original set of columns
     
     def load_pickle(self, lake_path):
         
@@ -114,20 +117,14 @@ class Utils:
         
         enc_end_index = self.input_window
         dec_start_ind = enc_end_index - self.label_len
-        # feat_inds = 1*(np.arange(len(self.inp_cols)) != self.chloro_sub_index)
-        # print("feat_inds: ", feat_inds)
-        # print("data shape: ", data.shape)
-        # print("data [0]: ", data[0, 0, :])
 
-        # print(f"\nself inp cols = {self.inp_cols}\n")
-        # print(f"inds of inp cols = {np.arange(len(self.inp_cols))}")
         # Extract the portion from each sample
         X = data[:, :enc_end_index, np.arange(len(self.inp_cols))]
 
         if model=='lstm':
-            Y = data[:, enc_end_index:, self.chloro_sub_index].unsqueeze(-1)
+            Y = data[:, enc_end_index:, self.targets_sub_index]
         else:
-            Y = data[:, dec_start_ind:, self.chloro_sub_index].unsqueeze(-1)
+            Y = data[:, dec_start_ind:, self.targets_sub_index]
 
         # print("x shape: ", X.shape)
         # print("x [0]: ", X[0, 0, :])
@@ -252,7 +249,7 @@ class Utils:
             subset_dfX = df.iloc[start_x:end_x, :].copy(deep=True).reset_index(drop='true')
             
             nulls_X = subset_dfX.loc[:self.input_window, self.inp_cols].isnull().sum().sum()
-            nulls_Y = subset_dfX.iloc[self.input_window:, self.chloro_index].isnull().sum().sum()
+            nulls_Y = subset_dfX.iloc[self.input_window:, self.targets_index].isnull().sum().sum()
             
             # subset_dfX.loc[null_inds, :] = None
             
@@ -418,37 +415,38 @@ class Utils:
             if i-(r-1)>=0 and i-(r-1) < pred.shape[0]:
                 table.loc[r, k] = pred[i-(r-1)][r-1].cpu().numpy()
         return table
-            
+
+
     def predictionTable(self, pred_df, split, gt_values=None, plot=True):
-        '''
-        Create the prediction table
-        '''
-        if split=='train':
-            size = self.train_size
-            dates = self.train_dates[self.input_window:]
-        elif split=='val':
-            size = self.val_size
-            dates = self.val_dates[self.input_window:]
-        else:
-            size = self.test_size
-            dates = self.test_dates[self.input_window:]
-        
-        # print(f"dates = {dates[300:450]}")
-        pred_table = np.zeros((self.output_window, size - self.input_window))
-        pred_table = pd.DataFrame(pred_table)
-        pred_table.columns = dates
-        pred_table.index = range(1,self.output_window+1)
-        pred_table.loc[:] = np.nan
-        
-        for r in range(1, self.output_window+1):
-            pred_table = self.fillpredtable(r, pred_table, pred_df)
-        
-        if plot:    
-            plot_df = pred_table.iloc[:, self.output_window-1:-self.output_window+1]
-            plot_gt_values = gt_values[self.output_window-1:-self.output_window+1]
-            return pred_table, plot_df, plot_gt_values
-        
-        return pred_table
+            '''
+            Create the prediction table
+            '''
+            if split=='train':
+                size = self.train_size
+                dates = self.train_dates[self.input_window:]
+            elif split=='val':
+                size = self.val_size
+                dates = self.val_dates[self.input_window:]
+            else:
+                size = self.test_size
+                dates = self.test_dates[self.input_window:]
+            
+            # print(f"dates = {dates[300:450]}")
+            pred_table = np.zeros((self.output_window, size - self.input_window))
+            pred_table = pd.DataFrame(pred_table)
+            pred_table.columns = dates
+            pred_table.index = range(1,self.output_window+1)
+            pred_table.loc[:] = np.nan
+            
+            for r in range(1, self.output_window+1):
+                pred_table = self.fillpredtable(r, pred_table, pred_df)
+            
+            if plot:    
+                plot_df = pred_table.iloc[:, self.output_window-1:-self.output_window+1]
+                plot_gt_values = gt_values[self.output_window-1:-self.output_window+1]
+                return pred_table, plot_df, plot_gt_values
+            
+            return pred_table
 
 #     def plotTable(self, plot_df, plot_gt, train_or_val):
 #         '''
@@ -488,7 +486,7 @@ class Utils:
 #         wandb.log({title: wandb.Image(plt)})
 #         plt.close()
     
-    def plotTable(self, eval_ls, train_or_val, err_std):
+    def plotTable(self, eval_ls, train_or_val, err_std, feature_id):
         '''
         Plot the prediction table
         '''
@@ -550,26 +548,28 @@ class Utils:
         for n, label in enumerate(ax.xaxis.get_ticklabels()):
             if n % every_nth != 0:
                 label.set_visible(False)
-
+        x = range(len(x_plot))
+        ax.set_xticks(x)
         ax.set_xticklabels(x_plot, rotation=45)
         plt.legend()
         
-        title = 'T+n Prediction Performance on {} data'.format(train_or_val)
+        title = f'T+n Prediction Performance on {train_or_val} data (Target {feature_id})'
+
         plt.tight_layout()
         plt.title(title, y=1.02)
         # plt.savefig(f"./plot_{train_or_val}.pdf")
-        wandb.log({title: wandb.Image(plt)})
+        wandb.log({f'{train_or_val}_target_{feature_id}_plot': wandb.Image(plt)})
+
         
         plt.close()
     
-    def compute_horizon_rmse(self, eval_ls, train_or_val):
+    def compute_horizon_rmse(self, eval_ls, train_or_val, feature_id=0):
         
         rmse_values = []
         std_values = []
         
         ntrials = len(eval_ls)
         
-        # stck = []
         gt_values = eval_ls[0]['horizon_gt_values']
         
         for i in range(self.output_window):
@@ -588,7 +588,9 @@ class Utils:
         else:
             config = '_'.join(self.flag_feat)
             
-        filename = '{}_{}_days_{}_{}.csv'.format(train_or_val, self.output_window, self.lake, self.args.run_name.partition('_2')[0])
+        filename = '{}_target{}_{}_days_{}_{}.csv'.format(
+        train_or_val, feature_id, self.output_window, self.lake, self.args.run_name.partition('_2')[0]
+        )
         path = os.path.join(self.horizon_csv_path, filename)
         os.makedirs(self.horizon_csv_path, exist_ok=True)
         rmse_values.to_csv(path, index=False)
@@ -610,13 +612,15 @@ class Utils:
         ax.set_xticklabels(xlabel, rotation=90)
         plt.legend()
         
-        title = '{} data: Varying RMSE error w.r.t horizon window'.format(train_or_val)
+        title = '{} Target {}: Varying RMSE error w.r.t horizon window'.format(train_or_val, feature_id)
+
         plt.tight_layout()
         plt.title(title,y=1.02)
         plt.xlabel('Horizon Window')
         plt.ylabel('Root Mean Squared Error')
         
-        wandb.log({title: wandb.Image(plt)})
+        wandb.log({f'{train_or_val}_target_{feature_id}_rmse_plot': wandb.Image(plt)})
+
         plt.close()
         
         return rmse_values
