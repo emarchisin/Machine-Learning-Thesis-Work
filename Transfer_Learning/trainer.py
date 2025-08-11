@@ -686,7 +686,7 @@ class Trainer():
 
         sqred_err = (y_pred-Y_test)**2#.mean())**0.5
         rmse = ((sqred_err * y_masks).sum() / y_masks.sum())**0.5
-
+        # breakpoint()
         evaluate_dict = {
             "y_pred":y_pred,
             "y_true":Y_test,
@@ -715,6 +715,7 @@ class Trainer():
             }
 
             eval_dict_i = self.evaluate_and_plot(sliced_eval_dict, split)
+            # breakpoint()
             eval_dicts.append(eval_dict_i)
         
         return eval_dicts
@@ -742,7 +743,6 @@ class Trainer():
         gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values
 
         T_pred_table, plot_df, plot_gt_values = self.utils.predictionTable(pred_df=pred_plot, gt_values=gt_values, split=split)
-
         eval_dict['plot_table'] = plot_df
         eval_dict['plot_gt_values'] = plot_gt_values
 
@@ -753,6 +753,7 @@ class Trainer():
         gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values
 
         predtable, _, _ = self.utils.predictionTable(pred_df=pred, gt_values=gt_values, split=split)
+        # breakpoint()
         eval_dict['horizon_pred_table'] = predtable
         eval_dict['horizon_gt_values'] = gt_values
         
@@ -815,17 +816,20 @@ class Trainer():
         with torch.no_grad():
 
             if X_val is not None:
-                val_eval_dict = self.evaluate_and_plot(test_generator=validation_generator, split='val')
-                wandb.summary['val_rmse'] = val_eval_dict["rmse"].item()
+                val_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=validation_generator, split='val')
+                # wandb.summary['val_rmse'] = val_eval_dict["rmse"].item()
 
-            train_eval_dict = self.evaluate_and_plot(test_generator=training_generator, split='train')
-            test_eval_dict = self.evaluate_and_plot(test_generator=testing_generator, split='test')
+            # train_eval_dict = self.evaluate_and_plot(test_generator=training_generator, split='train')
+            # test_eval_dict = self.evaluate_and_plot(test_generator=testing_generator, split='test')
 
-            wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
-            wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
-            wandb.finish()
+            train_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=training_generator, split='train')
+            test_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=testing_generator, split='test')
 
-        return train_eval_dict, test_eval_dict
+            # wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
+            # wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
+            # wandb.finish()
+
+        return train_eval_dicts, test_eval_dicts, None
         
     def evaluate_uncertainty_multivariate(self, args, eval_dicts, train_or_val):
         """
@@ -846,10 +850,10 @@ class Trainer():
         # Evaluate uncertainty for each feature
         for i, eval_dicts_for_feature in enumerate(eval_dicts_by_feature): #for loop over features
             feature = self.utils.target_cols[i]
-            feature_rmses = self.evaluate_uncertainty(args, eval_dicts_for_feature, f"{train_or_val}", feature)
+            feature_rmses = self.evaluate_uncertainty(args, eval_dicts_for_feature, f"{train_or_val}", feature) # (mean,std) over trials for each H
             # breakpoint()
-            wandb.summary[train_or_val + "_" + feature + '_rmse'] = feature_rmses.values.mean() # mean over trials
-            wandb.summary[train_or_val + "_" + feature + '_rmse_std'] = feature_rmses.values.std()
+            wandb.summary[train_or_val + "_" + feature + '_rmse'] = feature_rmses.RMSE.values.mean() 
+            wandb.summary[train_or_val + "_" + feature + '_rmse_std'] = feature_rmses.STD.values.mean() 
             all_rmses.append(feature_rmses)
 
         # breakpoint()

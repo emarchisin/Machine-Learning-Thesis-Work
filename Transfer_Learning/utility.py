@@ -10,7 +10,7 @@ import pickle
 from torch import nn as nn
 from torch.utils.data import Dataset, DataLoader
 from tqdm import tqdm
-
+import datetime
 
 class Utils:
     
@@ -45,6 +45,7 @@ class Utils:
         self.y_std = None
         self.args= args
         self.windowed_dataset_path = ""
+        self.predictions_dir = args.run_name
         if all(tc in self.inp_cols for tc in self.target_cols):
             self.all_io_cols = self.inp_cols
         else:
@@ -323,55 +324,55 @@ class Utils:
 
         return X_train_torch, Y_train_torch, X_test_torch, Y_test_torch
 
-    def plot_samples(self, df, pred_y, true_y, idx, n_samples, xticks_spacing=False):
-        '''
-        params:
+    # def plot_samples(self, df, pred_y, true_y, idx, n_samples, xticks_spacing=False):
+    #     '''
+    #     params:
         
-        return:
-        '''
+    #     return:
+    #     '''
     
-        input_window = self.input_window
-        output_window = self.output_window
-        df_un = df.copy(deep=True)
+    #     input_window = self.input_window
+    #     output_window = self.output_window
+    #     df_un = df.copy(deep=True)
         
-        df_un[self.target_cols] = df_un[self.target_cols].apply(lambda l: l*self.y_std+self.y_mean)
-        df_un = df_un.reset_index(drop=True)
+    #     df_un[self.target_cols] = df_un[self.target_cols].apply(lambda l: l*self.y_std+self.y_mean)
+    #     df_un = df_un.reset_index(drop=True)
         
-        x_axis_1 = df_un.loc[idx:idx+input_window-1,self.date_col].to_numpy().reshape(-1)
+    #     x_axis_1 = df_un.loc[idx:idx+input_window-1,self.date_col].to_numpy().reshape(-1)
         
-        start_x_axis = idx + input_window
-        delta = n_samples*output_window - 1 if n_samples*output_window - 1 < (df_un.shape[0]-start_x_axis) else df_un.shape[0]-start_x_axis
+    #     start_x_axis = idx + input_window
+    #     delta = n_samples*output_window - 1 if n_samples*output_window - 1 < (df_un.shape[0]-start_x_axis) else df_un.shape[0]-start_x_axis
         
-        end_x_axis = start_x_axis + delta #n_samples*output_window - 1
+    #     end_x_axis = start_x_axis + delta #n_samples*output_window - 1
         
-        x_axis_2 = df_un.loc[start_x_axis:end_x_axis,self.date_col].to_numpy().reshape(-1)
+    #     x_axis_2 = df_un.loc[start_x_axis:end_x_axis,self.date_col].to_numpy().reshape(-1)
             
-        x_plot = df_un[self.target_cols].to_numpy()[idx:idx+input_window].reshape(-1)
+    #     x_plot = df_un[self.target_cols].to_numpy()[idx:idx+input_window].reshape(-1)
         
-        pred_plot = pred_y[idx:idx+n_samples*output_window:output_window].cpu().numpy().reshape(-1)
-        true_plot = true_y[idx:idx+n_samples*output_window:output_window].cpu().numpy().reshape(-1)
+    #     pred_plot = pred_y[idx:idx+n_samples*output_window:output_window].cpu().numpy().reshape(-1)
+    #     true_plot = true_y[idx:idx+n_samples*output_window:output_window].cpu().numpy().reshape(-1)
     
-        fig,ax = plt.subplots()
+    #     fig,ax = plt.subplots()
         
-        fig.set_figheight(5)
-        fig.set_figwidth(20)
+    #     fig.set_figheight(5)
+    #     fig.set_figwidth(20)
 
-        ax.grid(visible=True, alpha=0.2)
-        ax.plot(x_axis_1, x_plot, linestyle='--', label='input_window')
-        ax.plot(x_axis_2, pred_plot, linestyle='--', label='predictions')
-        ax.plot(x_axis_2, true_plot, linestyle='--', label='true_values')
-        ax.set_xlabel('Timeline')
-        ax.set_ylabel('Chlorophyll')
+    #     ax.grid(visible=True, alpha=0.2)
+    #     ax.plot(x_axis_1, x_plot, linestyle='--', label='input_window')
+    #     ax.plot(x_axis_2, pred_plot, linestyle='--', label='predictions')
+    #     ax.plot(x_axis_2, true_plot, linestyle='--', label='true_values')
+    #     ax.set_xlabel('Timeline')
+    #     ax.set_ylabel('Chlorophyll')
         
-        if xticks_spacing:
-            every_nth = 20
-            for n, label in enumerate(ax.xaxis.get_ticklabels()):
-                if n % every_nth != 0:
-                    label.set_visible(False)
+    #     if xticks_spacing:
+    #         every_nth = 20
+    #         for n, label in enumerate(ax.xaxis.get_ticklabels()):
+    #             if n % every_nth != 0:
+    #                 label.set_visible(False)
 
-        ax.set_xticklabels(x_axis_1, rotation=90)
-        ax.set_xticklabels(x_axis_2, rotation=90)
-        plt.legend()
+    #     ax.set_xticklabels(x_axis_1, rotation=90)
+    #     ax.set_xticklabels(x_axis_2, rotation=90)
+    #     plt.legend()
 
     def plot_train_test_rmse(train_rmse, test_rmse):
         plt.figure(figsize=(5,4), dpi=150)
@@ -441,50 +442,19 @@ class Utils:
             for r in range(1, self.output_window+1):
                 pred_table = self.fillpredtable(r, pred_table, pred_df)
             
-            if plot:    
-                plot_df = pred_table.iloc[:, self.output_window-1:-self.output_window+1]
-                plot_gt_values = gt_values[self.output_window-1:-self.output_window+1]
+            if plot:
+                start_idx = self.output_window - 1
+                end_idx = -self.output_window + 1 if self.output_window > 1 else None
+
+                # breakpoint()    
+                # plot_df = pred_table.iloc[:, self.output_window-1:-self.output_window+1]
+                plot_df = pred_table.iloc[:, start_idx:end_idx]
+                # plot_gt_values = gt_values[self.output_window-1:-self.output_window+1]
+                plot_gt_values = gt_values[start_idx:end_idx]
                 return pred_table, plot_df, plot_gt_values
             
             return pred_table
 
-#     def plotTable(self, plot_df, plot_gt, train_or_val):
-#         '''
-#         Plot the prediction table
-#         '''
-#         x_plot = plot_df.columns.values
-#         x_plot = [str(d).split('T')[0] for d in x_plot]
-#         fig,ax = plt.subplots()
-        
-#         fig.set_figheight(5)
-#         fig.set_figwidth(20)
-        
-#         ax.grid(visible=True, alpha=0.2)
-        
-#         for t in self.horizon_range:
-#             y_axis = plot_df.loc[t,:].values
-#             ax.plot(x_plot, y_axis, linestyle='--', label='T+'+str(t))
-        
-#         # print(f"x_plot = {len(x_plot)}")
-#         # print(f"plot_gt = {plot_gt.shape}")
-        
-#         ax.plot(x_plot, plot_gt, linestyle='--', label='Ground-truth')
-#         ax.set_xlabel('Timeline')
-#         ax.set_ylabel('Chlorophyll T+n predictions')
-            
-#         every_nth = 10
-#         for n, label in enumerate(ax.xaxis.get_ticklabels()):
-#             if n % every_nth != 0:
-#                 label.set_visible(False)
-
-#         ax.set_xticklabels(x_plot, rotation=90)
-#         plt.legend()
-        
-#         title = 'T+n Prediction Performance on {} data'.format(train_or_val)
-#         plt.tight_layout()
-#         plt.title(title, y=1.02)
-#         wandb.log({title: wandb.Image(plt)})
-#         plt.close()
     
     def plotTable(self, eval_ls, train_or_val, err_std, feature_id):
         '''
@@ -520,21 +490,22 @@ class Utils:
         # print(f"plot_mean df = {plot_mean_df}")
         
         for t in self.horizon_range:
-            
             mean_predictions = plot_mean_df.loc[t,:].values
             std_predictions = plot_std_df.loc[t, :].values
             
             # print(f"x_plot being plot is = {x_plot[300:450]}")
             ax.plot(x_plot, mean_predictions, linestyle='-', label='T+'+str(t))
             
-            lower_bounds = mean_predictions - 1.96*err_std[t-1]
-            upper_bounds = mean_predictions + 1.96*err_std[t-1]
+            
+            lower_bounds = mean_predictions - 2.1701*err_std[t-1]
+            upper_bounds = mean_predictions + 2.1701*err_std[t-1]
             ax.fill_between(x_plot, lower_bounds, upper_bounds, alpha=0.2, label='T+'+str(t)+' Confidence shading')
         
         # print(f"x_plot = {len(x_plot)}")
         # print(f"plot_gt = {plot_gt.shape}")
         plot_gt = eval_ls[0]['plot_gt_values']
         ax.plot(x_plot, plot_gt, linestyle='-', label='Ground-truth')
+        # breakpoint()
 
         ax.set_xlabel('Timeline')
         ax.set_ylabel('Variable')
@@ -560,9 +531,54 @@ class Utils:
         # plt.savefig(f"./plot_{train_or_val}.pdf")
         wandb.log({f'{train_or_val}_target_{feature_id}_plot': wandb.Image(plt)})
 
+        # Save predictions and ground truth to CSV
+        self.save_predictions_to_csv(plot_mean_df, plot_std_df, plot_gt, x_plot, train_or_val, feature_id)
         
         plt.close()
     
+    def save_predictions_to_csv(self, plot_mean_df, plot_std_df, plot_gt, x_plot, train_or_val, feature_id):
+        '''
+        Save predictions and ground truth to CSV file
+        '''
+        # Create a DataFrame with all the data
+        csv_data = {}
+        
+        # Add timestamps
+        csv_data['timestamp'] = x_plot
+        
+        # Add ground truth
+        csv_data['ground_truth'] = plot_gt
+        
+        # Add predictions for each horizon
+        for t in range(1, self.output_window + 1):
+            if t in plot_mean_df.index:
+                csv_data[f'prediction_T{t}'] = plot_mean_df.loc[t, :].values
+                # csv_data[f'std_T{t}'] = plot_std_df.loc[t, :].values
+                
+                # # Add confidence intervals
+                # csv_data[f'lower_bound_T{t}'] = plot_mean_df.loc[t, :].values - 2.1701 * plot_std_df.loc[t, :].values
+                # csv_data[f'upper_bound_T{t}'] = plot_mean_df.loc[t, :].values + 2.1701 * plot_std_df.loc[t, :].values
+        
+        # Create DataFrame and save
+        results_df = pd.DataFrame(csv_data)
+        
+        # Create predictions folder if it doesn't exist
+        predictions_path = os.path.join("prediction_results", self.predictions_dir)
+        if not os.path.exists(predictions_path):
+            os.makedirs(predictions_path)
+        
+        # Create filename with timestamp
+        # timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"predictions_{train_or_val}_target_{feature_id}.csv"
+        filepath = os.path.join(predictions_path, filename)
+        
+        # Save to CSV
+        results_df.to_csv(filepath, index=False)
+        print(f"Predictions saved to: {filepath}")
+        
+        # Also log to wandb
+        wandb.log({f'{train_or_val}_target_{feature_id}_predictions_csv': wandb.Table(dataframe=results_df)})
+
     def compute_horizon_rmse(self, eval_ls, train_or_val, feature_id=0):
         
         rmse_values = []
@@ -573,22 +589,22 @@ class Utils:
         gt_values = eval_ls[0]['horizon_gt_values']
         
         for i in range(self.output_window):
-            rmse_trial = []
+            rmse_trials = []
             for trial in range(ntrials):
                 T_pred_table = eval_ls[trial]['horizon_pred_table']
                 # plot_table = eval_ls[trial]['plot_table']
-                rmse_trial.append(self.compute_rmse(i, T_pred_table, gt_values))
-                # rmse_trial.append(self.compute_rmse(i, plot_table, gt_values))
-            rmse_trial = np.array(rmse_trial)
-            rmse_values.append((rmse_trial.mean(), rmse_trial.std()))
+                rmse_trials.append(self.compute_rmse(i, T_pred_table, gt_values))
+                # rmse_trials.append(self.compute_rmse(i, plot_table, gt_values))
+                # breakpoint()
+            rmse_trials = np.array(rmse_trials)
+            rmse_values.append((rmse_trials.mean(), rmse_trials.std())) # (mean, std) over trials for each H 
         
         rmse_values = pd.DataFrame(rmse_values, columns=['RMSE', 'STD'], index=range(1,self.output_window+1))
         if self.flag_feat==[]:
             config = 'default'
         else:
             config = '_'.join(self.flag_feat)
-            
-        filename = '{}_target{}_{}_days_{}_{}.csv'.format(
+        filename = '{}_target{}_H{}_{}_{}.csv'.format(
         train_or_val, feature_id, self.output_window, self.lake, self.args.run_name.partition('_2')[0]
         )
         path = os.path.join(self.horizon_csv_path, filename)
@@ -597,6 +613,7 @@ class Utils:
 
         y = rmse_values.RMSE.values.tolist()
         y_std = rmse_values.STD.values.tolist()
+        # breakpoint()
         x = rmse_values.index.tolist()
         xlabel = ['T+'+str(i) for i in rmse_values.index]
         fig,ax = plt.subplots()

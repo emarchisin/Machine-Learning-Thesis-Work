@@ -109,6 +109,7 @@ parser.add_argument('--save_code', type=str, default='True', help='whether to lo
 
 parser.add_argument("--target_cols", type=str, nargs='+', default=["poc"], help="Space-separated list of target variable names")
 
+
 args = parser.parse_args()
 
 args.run_name = args.run_name + '_' + args.model_type + '_' + args.task_name
@@ -267,7 +268,6 @@ if args.task_name=='pretrain':
     '''
     args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
 
-    # config = init_wandb(vars(args), args.task_neame)
 
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
@@ -387,16 +387,19 @@ elif args.task_name=='zeroshot':
         '''
         Perform zero-shot
         '''
-        
-        train_eval_dict, test_eval_dict = trainer.perform_zero_shot(X_train=X_train,
+        train_eval_dict, test_eval_dict, val_eval_dict = trainer.perform_zero_shot(
+                                                                    X_train=X_train,
                                                                     Y_train=Y_train,
                                                                     X_test=X_test,
-                                                                    Y_test=Y_test)
+                                                                    Y_test=Y_test,
+                                                                    )
 
         train_dicts.append(train_eval_dict)
         test_dicts.append(test_eval_dict)
-
+        val_dicts.append(val_eval_dict)
+        
         if trial==args.ntrials-1:
+            # breakpoint()
             '''
             plot the mean predictions with the corresponding error bars
             '''
@@ -404,8 +407,9 @@ elif args.task_name=='zeroshot':
 
             config = init_wandb(vars(args), args.task_name)
 
-            trainer.evaluate_uncertainty(args=vars(args), eval_dict=train_dicts, train_or_val='train')
-            trainer.evaluate_uncertainty(args=vars(args), eval_dict=test_dicts, train_or_val='test')
+            trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
+            # trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
+            trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=test_dicts, train_or_val='test')
             wandb.finish()
 
             print(f"Done with model {args.task_name} ")
