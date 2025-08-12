@@ -91,9 +91,11 @@ class Trainer():
         
         self.model = self.model.to(self.device)
         
-        # get chloro bound
-        self.std_targets = self.utils.feat_std[:, :, self.utils.targets_sub_index].to(self.device) 
-        self.mean_targets = self.utils.feat_mean[:, :, self.utils.targets_sub_index].to(self.device) 
+        # use for normalization of target variables
+        self.std_targets = self.utils.feat_std[:, :, self.utils.targets_index].to(self.device) 
+        self.mean_targets = self.utils.feat_mean[:, :, self.utils.targets_index].to(self.device)
+        # self.std_targets = self.utils.feat_std[:, :, self.utils.targets_sub_index].to(self.device) 
+        # self.mean_targets = self.utils.feat_mean[:, :, self.utils.targets_sub_index].to(self.device)  
     
         self.alpha = (-self.mean_targets/self.std_targets)
         
