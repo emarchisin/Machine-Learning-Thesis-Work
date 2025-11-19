@@ -2,12 +2,12 @@ PROJECT_NAME="test_pretrain"
 DEVICE=0
 LAKE_CONFIG=config.json
 MODEL_TYPE=lstm
-LEARNING_RATE=0.005
+LEARNING_RATE=0.001
 RUN_NAME="test_lstm"
 
-EPOCHS=1
+EPOCHS=200
 LOOKBACK_WINDOW=24
-HORIZON_WINDOW=5
+HORIZON_WINDOW=1
 LABEL_LEN=12
 DROPOUT=0.01
 WD=0.0001
@@ -32,8 +32,8 @@ python -u executor.py \
        --c_out 3 \
        --target_cols poc DO_filled secchi_m \
        --num_layers 4\
-       --hidden_feature_size 256 \
-       --batch_size 512 \
+       --hidden_feature_size 128 \
+       --batch_size 256 \
        --max_lr 0.003 \
        --div_factor 10\
        --final_div_factor 1.05 \

@@ -686,9 +686,8 @@ class Trainer():
             y_pred = y_pred*self.std_targets + self.mean_targets
             Y_test = Y_test*self.std_targets + self.mean_targets
 
-        sqred_err = (y_pred-Y_test)**2#.mean())**0.5
+        sqred_err = (y_pred-Y_test)**2 #.mean())**0.5
         rmse = ((sqred_err * y_masks).sum() / y_masks.sum())**0.5
-        # breakpoint()
         evaluate_dict = {
             "y_pred":y_pred,
             "y_true":Y_test,
@@ -735,13 +734,12 @@ class Trainer():
         gt_plot = copy.deepcopy(gt_)
 
         for i in range(masks.shape[0]):
-            pred_plot[i][masks[i, :, 0]==0] = np.nan
-            gt_plot[i][masks[i, :, 0]==0] = np.nan
+            pred_plot[i][masks[i, :, 0]==0] = torch.nan
+            gt_plot[i][masks[i, :, 0]==0] = torch.nan
 
         mask_sum = masks.sum(dim=(1, 2))
 
         gt_df = pd.DataFrame(gt_plot.cpu().numpy()[:,:,0])
-
         gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values
 
         T_pred_table, plot_df, plot_gt_values = self.utils.predictionTable(pred_df=pred_plot, gt_values=gt_values, split=split)

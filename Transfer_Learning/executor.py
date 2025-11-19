@@ -148,9 +148,6 @@ else:
 features_col = [feat for feat in df.columns if feat!='datetime']
 
 print("included features: ", features_col)
-
-date_col = ['datetime']
-target_cols = args.target_cols
  
 df.datetime = df.datetime.astype('datetime64[ns]')
 train_df = df.copy(deep=True)
@@ -161,15 +158,16 @@ num_features = len(features_col)
 '''
 initialize utils object
 '''
+print("target cols: ", args.target_cols)
 utils = Utils(num_features=num_features,
               inp_cols=features_col,
-              target_cols=target_cols,
-              date_col=date_col,
+              target_cols=args.target_cols,
+              date_col=['datetime'],
               flag_col=flag_cols,
               args=args,
               stride=1)
 
-utils.chloro_index = df.columns.tolist().index('poc')
+# utils.chloro_index = df.columns.tolist().index('poc')
 
 '''
 split and create windowed dataset or load one 
@@ -201,7 +199,6 @@ extract the output
 X_train, Y_train = utils.extract_io(train_X, model=args.model_type)
 X_test, Y_test = utils.extract_io(test_X, model=args.model_type)
 X_val, Y_val = utils.extract_io(val_X, model=args.model_type)
-
 
 start_seed = 2000
 seeds = [start_seed + 20 for i in range(args.ntrials)]

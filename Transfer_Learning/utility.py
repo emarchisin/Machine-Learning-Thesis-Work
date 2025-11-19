@@ -55,7 +55,11 @@ class Utils:
         self.targets_sub_index = [self.target_cols.index(tc) for tc in self.target_cols]
         self.targets_index = [self.inp_cols.index(tc) for tc in self.target_cols if tc in self.inp_cols]
 
+        self.feat_mean = None
+        self.feat_std = None
         
+
+        # breakpoint()
         # self.chloro_sub_index = self.all_io_cols.index(self.target_cols) #index within the all_io_cols
         # self.chloro_index = 0 #index within the original set of columns
     
@@ -71,7 +75,7 @@ class Utils:
             
     def normalize_tensor(self, tensor, use_stat=False):
         eps = 1e-5 # epsilon for zero std
-        if not use_stat:
+        if not use_stat: # for train split
             self.feat_mean = tensor.nanmean(dim=(0, 1))[None, None, :]
             mask = torch.isnan(tensor)
             filtered_data = tensor.clone()
@@ -86,7 +90,7 @@ class Utils:
             self.feat_std = torch.sqrt(variance)[None, None, :]            
             # self.feat_mean = tensor.mean(dim=(0, 1))[None, None, :]
             # self.feat_std = tensor.std(dim=(0, 1))[None, None, :]
-        
+
         tensor = (tensor-self.feat_mean)/(self.feat_std+eps)
         return tensor
     
@@ -123,10 +127,10 @@ class Utils:
         X = data[:, :enc_end_index, np.arange(len(self.inp_cols))]
 
         if model=='lstm':
-            Y = data[:, enc_end_index:, self.targets_sub_index]
+            Y = data[:, enc_end_index:, self.targets_index]
         else:
-            Y = data[:, dec_start_ind:, self.targets_sub_index]
-
+            Y = data[:, dec_start_ind:, self.targets_index]
+        # breakpoint()
         # print("x shape: ", X.shape)
         # print("x [0]: ", X[0, 0, :])
         
