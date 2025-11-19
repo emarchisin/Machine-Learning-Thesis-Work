@@ -1,54 +1,17 @@
-PROJECT_NAME="pretrain_tf" 
-DEVICE=0
-LAKE_CONFIG=config.json
-MODEL_TYPE=lstm
-LEARNING_RATE=0.001
-RUN_NAME="test_lstm"
+#!/bin/bash
 
-EPOCHS=1
-LOOKBACK_WINDOW=24
-HORIZON_WINDOW=1
-LABEL_LEN=7
-DROPOUT=0.01
-WD=0.001
+mkdir -p logs
 
-python -u executor.py \
-       --project_name $PROJECT_NAME \
-       --config_name $LAKE_CONFIG \
-       --run_name $RUN_NAME \
-       --task_name pretrain \
-       --lookback $LOOKBACK_WINDOW \
-       --device $DEVICE \
-       --max_epochs $EPOCHS \
-       --weight_decay $WD \
-       --dropout $DROPOUT \
-       --horizon_window $HORIZON_WINDOW \
-       --ntrials 1 \
-       --label_len $LABEL_LEN \
-       --learning_rate $LEARNING_RATE \
-       --model_type $MODEL_TYPE \
-       --horizon_csv_path ./horizon_csv_${MODEL_TYPE} \
-       --source_filename "mendota_observed.csv"
-
-
-
-PRETRAIN_RUN_NAME="${RUN_NAME}_${MODEL_TYPE}_pretrain"
-
-python -u executor.py \
-       --project_name $PROJECT_NAME \
-       --config_name $LAKE_CONFIG \
-       --run_name $RUN_NAME \
-       --task_name zeroshot \
-       --pretrain_run_name $PRETRAIN_RUN_NAME \
-       --lookback $LOOKBACK_WINDOW \
-       --device $DEVICE \
-       --max_epochs $EPOCHS \
-       --weight_decay $WD \
-       --dropout $DROPOUT \
-       --horizon_window $HORIZON_WINDOW \
-       --ntrials 1 \
-       --label_len $LABEL_LEN \
-       --learning_rate $LEARNING_RATE \
-       --model_type $MODEL_TYPE \
-       --horizon_csv_path ./horizon_csv_${MODEL_TYPE} \
-       --source_filename "mendota_observed.csv"
+bash scripts/pretrain.sh 0 "run_01_standard" 200 24 5 0.01 0.001 128 256 > logs/run_01_standard.log 2>&1 &
+bash scripts/pretrain.sh 1 "run_02_b64" 200 24 5 0.01 0.001 64 256 > logs/run_02_b64.log 2>&1 &
+bash scripts/pretrain.sh 2 "run_03_b256" 200 24 5 0.01 0.001 256 256 > logs/run_03_b256.log 2>&1 &
+bash scripts/pretrain.sh 3 "run_04_hf128" 200 24 5 0.01 0.001 128 128 > logs/run_04_hf128.log 2>&1 &
+bash scripts/pretrain.sh 4 "run_05_b64" 200 24 5 0.01 0.001 128 512 > logs/run_05_b64.log 2>&1 &
+bash scripts/pretrain.sh 5 "run_07_ep400" 400 24 5 0.01 0.001 128 256 > logs/run_07_ep400.log 2>&1 &
+bash scripts/pretrain.sh 0 "run_08_wd0.0001" 200 24 5 0.01 0.0001 128 256 > logs/run_08_wd0.0001.log 2>&1 &
+bash scripts/pretrain.sh 1 "run_09_do0" 200 24 5 0 0.001 128 256 > logs/run_09_do0.log 2>&1 &
+bash scripts/pretrain.sh 2 "run_10_do0.02" 200 24 5 0.02 0.001 128 256 > logs/run_10_do0.02.log 2>&1 &
+bash scripts/pretrain.sh 3 "run_11_do0.05" 200 24 5 0.05 0.001 128 256 > logs/run_11_do0.05.log 2>&1 &
+bash scripts/pretrain.sh 4 "run_12_do0.1" 200 24 5 0.1 0.001 128 256 > logs/run_12_do0.1.log 2>&1 &
+bash scripts/pretrain.sh 5 "run_13_h1" 200 24 1 0.01 0.001 128 256 > logs/run_13_h1.log 2>&1 &
+bash scripts/pretrain.sh 6 "run_14_lb48" 200 48 5 0.01 0.001 128 256 > logs/run_14_lb48.log 2>&1 &
