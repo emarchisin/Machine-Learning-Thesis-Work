@@ -299,7 +299,7 @@ class Trainer():
                     optimizer.zero_grad()
                     
                     outputs = self.model(input_batch=input_batch, alpha=self.alpha, target_batch=target_batch)
-                    
+
                     # compute the loss
                     loss = self.compute_loss(target_batch, outputs, maskY)
                     # loss = criterion(outputs, target_batch)

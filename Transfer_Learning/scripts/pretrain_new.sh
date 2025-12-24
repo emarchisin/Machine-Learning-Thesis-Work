@@ -5,7 +5,7 @@ MODEL_TYPE=lstm
 LEARNING_RATE=0.001
 RUN_NAME="test_lstm"
 
-EPOCHS=200
+EPOCHS=50
 LOOKBACK_WINDOW=24
 HORIZON_WINDOW=1
 LABEL_LEN=12
@@ -31,6 +31,7 @@ python -u executor.py \
        --source_filename "mendota_observed.csv" \
        --c_out 3 \
        --target_cols poc DO_filled secchi_m \
+       --masked_columns poc DO_filled secchi_m\
        --num_layers 4\
        --hidden_feature_size 128 \
        --batch_size 256 \

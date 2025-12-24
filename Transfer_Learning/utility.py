@@ -17,7 +17,8 @@ class Utils:
     def __init__(self, 
                  num_features, 
                  inp_cols, 
-                 target_cols, 
+                 target_cols,
+                 all_cols, 
                  date_col,
                  flag_col,
                  args,
@@ -46,18 +47,19 @@ class Utils:
         self.args= args
         self.windowed_dataset_path = ""
         self.predictions_dir = args.run_name
-        if all(tc in self.inp_cols for tc in self.target_cols):
-            self.all_io_cols = self.inp_cols
-        else:
-            self.all_io_cols = self.inp_cols + [tc for tc in self.target_cols if tc not in self.inp_cols]
+        self.all_io_cols = all_cols
+        # if all(tc in self.inp_cols for tc in self.target_cols):
+        #     self.all_io_cols = self.inp_cols
+        # else:
+        #     self.all_io_cols = self.inp_cols + [tc for tc in self.target_cols if tc not in self.inp_cols]
 
 
         self.targets_sub_index = [self.target_cols.index(tc) for tc in self.target_cols]
-        self.targets_index = [self.inp_cols.index(tc) for tc in self.target_cols if tc in self.inp_cols]
-
+        
+        self.targets_index = [self.all_io_cols.index(tc) for tc in self.target_cols]
+        
         self.feat_mean = None
         self.feat_std = None
-        
 
         # breakpoint()
         # self.chloro_sub_index = self.all_io_cols.index(self.target_cols) #index within the all_io_cols
@@ -94,46 +96,22 @@ class Utils:
         tensor = (tensor-self.feat_mean)/(self.feat_std+eps)
         return tensor
     
-    def less_data(self, mask):
-        for i in range(mask.shape[0]):
-            window = mask[i]
-            total_ = window.shape[0]*window.shape[1]
-            if window.sum()/total_ < self.non_null_ratio:
-                return True
-        return False
-        
-    def normalize_pd(self, df, use_stat=False):
-        '''
-        Normalize data
-        '''
-        if use_stat:
-            df[self.inp_cols] = (df[self.inp_cols]-self.feat_mean)/self.feat_std
-            return df
-                
-        # compute mean and std of target variable - to be used for unnormalizing
-        self.feat_std = df[self.inp_cols].std(skipna=True)
-        self.feat_mean = df[self.inp_cols].mean(skipna=True)
-        
-        df[self.inp_cols] = (df[self.inp_cols]-self.feat_mean)/self.feat_std
-        
-        return df
-    
     def extract_io(self, data, model='transformer'):
+        """
+        Extract input (X) and output (Y) from windowed data.
         
+        data shape: [N, lookback+horizon, len(all_io_cols)]
+        X will use only inp_cols (excluding masked columns)
+        Y will use only target_cols
+        """
         enc_end_index = self.input_window
-        dec_start_ind = enc_end_index - self.label_len
+        inp_cols_index = [self.all_io_cols.index(col) for col in self.inp_cols]
+        # Extract input features using inp_cols_index (maps inp_cols to positions in all_io_cols)
+        X = data[:, :enc_end_index, inp_cols_index]
 
-        # Extract the portion from each sample
-        X = data[:, :enc_end_index, np.arange(len(self.inp_cols))]
-
-        if model=='lstm':
-            Y = data[:, enc_end_index:, self.targets_index]
-        else:
-            Y = data[:, dec_start_ind:, self.targets_index]
-        # breakpoint()
-        # print("x shape: ", X.shape)
-        # print("x [0]: ", X[0, 0, :])
-        
+        # Extract target features using targets_index (maps target_cols to positions in all_io_cols)
+  
+        Y = data[:, enc_end_index:, self.targets_index]
         return X, Y
     
     def apply_noise(self, df, mean=0):
@@ -253,17 +231,6 @@ class Utils:
             
             subset_dfX = df.iloc[start_x:end_x, :].copy(deep=True).reset_index(drop='true')
             
-            nulls_X = subset_dfX.loc[:self.input_window, self.inp_cols].isnull().sum().sum()
-            nulls_Y = subset_dfX.iloc[self.input_window:, self.targets_index].isnull().sum().sum()
-            
-            # subset_dfX.loc[null_inds, :] = None
-            
-            non_null_frac_X = (self.input_window*len(self.inp_cols) - nulls_X)/(self.input_window*len(self.inp_cols))
-            # non_null_frac_Y = (self.output_window - nulls_Y)/self.output_window
-            
-            # print(f"non null frac = {non_null_frac}")
-            
-            # if non_null_frac_X >= self.non_null_ratio and (self.output_window-nulls_Y) >= 1:
             if X.shape[0]==0:
                 X = np.expand_dims(subset_dfX.loc[:, self.all_io_cols], axis=0)
             else:
@@ -271,42 +238,15 @@ class Utils:
                 X = np.append(X, toAdd, axis=0)
                                  
         return X
-    
-    def windowed_dataset_utils(self, df, windowed_dataset_path, split, include_target=True):
+
+    def less_data(self, mask):
+        for i in range(mask.shape[0]):
+            window = mask[i]
+            total_ = window.shape[0]*window.shape[1]
+            if window.sum()/total_ < self.non_null_ratio:
+                return True
+        return False
         
-        '''
-        1. Check if we already have windowed dataset for all lakes
-        2. If such window dataset exists, skip
-        3. Else, performing windowing on all lakes
-        '''
-
-        lake_names = []
-        lakes = df.Lake.unique()
-
-        for lake in lakes:
-            df_temp = df[df['Lake']==lake].reset_index(drop=True)
-            dtypes = df_temp.DataType.unique()
-
-            for dtype in dtypes:
-                lakename = lake + "_" + dtype + '_' + str(self.window) + '_' + split + '_' + '.pkl'
-                lake_path = os.path.join(windowed_dataset_path, lakename)
-                
-                if os.path.exists(lake_path):
-                    print(f"Windowed dataset already exists for lake {lakename}, skipping windowing ...")
-                    continue
-                
-                lake_df = df_temp[df_temp['DataType']==dtype].reset_index(drop='true')
-                lake_x = self.windowed_dataset(lake_df)
-                
-                print(f"Lake {lake} has got shape = {lake_x.shape}")
-                                 
-                with open(lake_path, 'wb') as pickle_file:
-                    pickle.dump(lake_x, pickle_file)
-                    print(f"Pickled lake {lake}")
-
-                print(f"Number of windowed samples from lake {lake} = {lake_x.shape[0]}")
-   
-
     def numpy_to_torch(self, Xtrain, Ytrain, Xtest, Ytest):
         '''
         convert numpy array to PyTorch tensor
@@ -328,57 +268,8 @@ class Utils:
 
         return X_train_torch, Y_train_torch, X_test_torch, Y_test_torch
 
-    # def plot_samples(self, df, pred_y, true_y, idx, n_samples, xticks_spacing=False):
-    #     '''
-    #     params:
-        
-    #     return:
-    #     '''
-    
-    #     input_window = self.input_window
-    #     output_window = self.output_window
-    #     df_un = df.copy(deep=True)
-        
-    #     df_un[self.target_cols] = df_un[self.target_cols].apply(lambda l: l*self.y_std+self.y_mean)
-    #     df_un = df_un.reset_index(drop=True)
-        
-    #     x_axis_1 = df_un.loc[idx:idx+input_window-1,self.date_col].to_numpy().reshape(-1)
-        
-    #     start_x_axis = idx + input_window
-    #     delta = n_samples*output_window - 1 if n_samples*output_window - 1 < (df_un.shape[0]-start_x_axis) else df_un.shape[0]-start_x_axis
-        
-    #     end_x_axis = start_x_axis + delta #n_samples*output_window - 1
-        
-    #     x_axis_2 = df_un.loc[start_x_axis:end_x_axis,self.date_col].to_numpy().reshape(-1)
-            
-    #     x_plot = df_un[self.target_cols].to_numpy()[idx:idx+input_window].reshape(-1)
-        
-    #     pred_plot = pred_y[idx:idx+n_samples*output_window:output_window].cpu().numpy().reshape(-1)
-    #     true_plot = true_y[idx:idx+n_samples*output_window:output_window].cpu().numpy().reshape(-1)
-    
-    #     fig,ax = plt.subplots()
-        
-    #     fig.set_figheight(5)
-    #     fig.set_figwidth(20)
-
-    #     ax.grid(visible=True, alpha=0.2)
-    #     ax.plot(x_axis_1, x_plot, linestyle='--', label='input_window')
-    #     ax.plot(x_axis_2, pred_plot, linestyle='--', label='predictions')
-    #     ax.plot(x_axis_2, true_plot, linestyle='--', label='true_values')
-    #     ax.set_xlabel('Timeline')
-    #     ax.set_ylabel('Chlorophyll')
-        
-    #     if xticks_spacing:
-    #         every_nth = 20
-    #         for n, label in enumerate(ax.xaxis.get_ticklabels()):
-    #             if n % every_nth != 0:
-    #                 label.set_visible(False)
-
-    #     ax.set_xticklabels(x_axis_1, rotation=90)
-    #     ax.set_xticklabels(x_axis_2, rotation=90)
-    #     plt.legend()
-
-    def plot_train_test_rmse(train_rmse, test_rmse):
+    @staticmethod
+    def plot_train_test_rmse(train_rmse, test_rmse, title="train_test_rmse"):
         plt.figure(figsize=(5,4), dpi=150)
         plt.plot(train_rmse, lw=2.0, label='train_rmse')
         plt.plot(test_rmse, lw=2.0, label='test_rmse')
@@ -386,6 +277,7 @@ class Utils:
         plt.grid("on", alpha=0.2)
         plt.legend()
         wandb.log({title: wandb.Image(plt)})
+        plt.close()
         
     def pred_per_step_helper(self, predictions, idx, pred_values, date):
         '''

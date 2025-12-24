@@ -108,6 +108,7 @@ parser.add_argument('--run_name', type=str, required=True, default='lstm_train',
 parser.add_argument('--save_code', type=str, default='True', help='whether to log code in wandb or not')
 
 parser.add_argument("--target_cols", type=str, nargs='+', default=["poc"], help="Space-separated list of target variable names")
+parser.add_argument('--masked_columns', type=str, nargs='+', default=[], help='Space-separated list of features to mask')
 
 
 args = parser.parse_args()
@@ -135,33 +136,25 @@ df = pd.read_csv(filepath)
 '''
 Define Input Features
 '''
-# exclude features given in args
-if args.flag_feature == []:
-    excluded_features = []
-elif args.flag_feature == ["F"]:
-    excluded_features = df.columns.difference(["Chla_ugL"]).tolist()
-elif args.flag_feature == ["Ch"]:
-    excluded_features = ["Chla_ugL"]
-else:
-    excluded_features = args.flag_feature
-    
-features_col = [feat for feat in df.columns if feat!='datetime']
+all_features_col = [feat for feat in df.columns if feat!='datetime']
+input_features_col = [feat for feat in all_features_col if feat not in args.masked_columns]
 
-print("included features: ", features_col)
+print("included features: ", input_features_col)
  
 df.datetime = df.datetime.astype('datetime64[ns]')
 train_df = df.copy(deep=True)
 
 flag_cols = [col for col in train_df.columns if col.startswith('Flag')]
-num_features = len(features_col)
+num_features = len(input_features_col)
 
 '''
 initialize utils object
 '''
 print("target cols: ", args.target_cols)
 utils = Utils(num_features=num_features,
-              inp_cols=features_col,
+              inp_cols=input_features_col,
               target_cols=args.target_cols,
+              all_cols=all_features_col,
               date_col=['datetime'],
               flag_col=flag_cols,
               args=args,
@@ -231,7 +224,7 @@ if args.task_name=='pretrain':
     if args.model_type=='transformer':
         model = TFModel(args)
     else:
-        model = seq2seq(input_size=len(features_col),
+        model = seq2seq(input_size=len(input_features_col),
                         utils=utils,
                         args=args) 
     '''
