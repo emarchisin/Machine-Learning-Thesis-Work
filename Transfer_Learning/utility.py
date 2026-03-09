@@ -15,16 +15,13 @@ import datetime
 class Utils:
     
     def __init__(self, 
-                 num_features, 
                  inp_cols, 
                  target_cols,
                  all_cols, 
                  date_col,
-                 flag_col,
                  args,
                  stride=1):
         
-        self.num_features = num_features
         self.inp_cols = inp_cols
         self.target_cols = target_cols
         self.date_col = date_col
@@ -36,12 +33,10 @@ class Utils:
         self.device = args.device
         self.task_name = args.task_name
         self.stride = stride
-        self.flag_cols = flag_col
         self.horizon_range = args.horizon_range
         self.horizon_csv_path = args.horizon_csv_path
         self.window = self.input_window + self.output_window
         self.lake = args.config_name[:-5]
-        self.flag_feat = args.flag_feature
         self.y_mean = None
         self.y_std = None
         self.args= args
@@ -61,7 +56,6 @@ class Utils:
         self.feat_mean = None
         self.feat_std = None
 
-        # breakpoint()
         # self.chloro_sub_index = self.all_io_cols.index(self.target_cols) #index within the all_io_cols
         # self.chloro_index = 0 #index within the original set of columns
     
@@ -104,13 +98,12 @@ class Utils:
         X will use only inp_cols (excluding masked columns)
         Y will use only target_cols
         """
-        enc_end_index = self.input_window
+        enc_end_index = self.input_window # context length
         inp_cols_index = [self.all_io_cols.index(col) for col in self.inp_cols]
         # Extract input features using inp_cols_index (maps inp_cols to positions in all_io_cols)
         X = data[:, :enc_end_index, inp_cols_index]
 
         # Extract target features using targets_index (maps target_cols to positions in all_io_cols)
-  
         Y = data[:, enc_end_index:, self.targets_index]
         return X, Y
     
@@ -142,12 +135,7 @@ class Utils:
             print(f"Splitting for {split} and for lake = {lake}")
             
             lakename, dtype = lake.split('_')
-                
-            # df_temp = df[(df['Lake']==lakename) & (df['DataType']==dtype)].reset_index(drop=True)
-            
-            # if dtype=='modeled':
-            #     modelruntype="GLMAED_calibrated_observed_met"
-            #     df_temp = df_temp[df_temp['ModelRunType']==modelruntype].reset_index(drop=True)
+
             df_temp = df.copy(deep=True)
             num_samples = df_temp.shape[0]
             
@@ -342,7 +330,7 @@ class Utils:
                 start_idx = self.output_window - 1
                 end_idx = -self.output_window + 1 if self.output_window > 1 else None
 
-                # breakpoint()    
+                 
                 # plot_df = pred_table.iloc[:, self.output_window-1:-self.output_window+1]
                 plot_df = pred_table.iloc[:, start_idx:end_idx]
                 # plot_gt_values = gt_values[self.output_window-1:-self.output_window+1]
@@ -401,7 +389,7 @@ class Utils:
         # print(f"plot_gt = {plot_gt.shape}")
         plot_gt = eval_ls[0]['plot_gt_values']
         ax.plot(x_plot, plot_gt, linestyle='-', label='Ground-truth')
-        # breakpoint()
+        
 
         ax.set_xlabel('Timeline')
         ax.set_ylabel('Variable')
@@ -491,15 +479,11 @@ class Utils:
                 # plot_table = eval_ls[trial]['plot_table']
                 rmse_trials.append(self.compute_rmse(i, T_pred_table, gt_values))
                 # rmse_trials.append(self.compute_rmse(i, plot_table, gt_values))
-                # breakpoint()
+                
             rmse_trials = np.array(rmse_trials)
             rmse_values.append((rmse_trials.mean(), rmse_trials.std())) # (mean, std) over trials for each H 
         
         rmse_values = pd.DataFrame(rmse_values, columns=['RMSE', 'STD'], index=range(1,self.output_window+1))
-        if self.flag_feat==[]:
-            config = 'default'
-        else:
-            config = '_'.join(self.flag_feat)
         filename = '{}_target{}_H{}_{}_{}.csv'.format(
         train_or_val, feature_id, self.output_window, self.lake, self.args.run_name.partition('_2')[0]
         )
@@ -509,7 +493,7 @@ class Utils:
 
         y = rmse_values.RMSE.values.tolist()
         y_std = rmse_values.STD.values.tolist()
-        # breakpoint()
+
         x = rmse_values.index.tolist()
         xlabel = ['T+'+str(i) for i in rmse_values.index]
         fig,ax = plt.subplots()

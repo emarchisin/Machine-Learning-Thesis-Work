@@ -40,6 +40,7 @@ parser.add_argument('--pretrain_run_name', type=str, default='pretrain_all_lakes
 parser.add_argument('--load_pretrain', type=str, default='True', help='If False will not load pretrained model')
 parser.add_argument('--pretrain_ckpt_name', type=str, default='ckpt_latest.pth', help='checkpoints we will use to finetune, options:[ckpt_best.pth, ckpt10.pth, ckpt20.pth...]')
 parser.add_argument('--ckpt_name', type=str, default='ckpt_latest', help='name of the checkpoint to be saved for the current task')
+parser.add_argument('--ckpt_path', type=str, default='', help='direct path to a checkpoint file (overrides pretrain_checkpoints_dir/pretrain_run_name/pretrain_ckpt_name)')
 
 # pretraining task
 parser.add_argument('--lookback_window', type=int, default=21, help='Input window')
@@ -114,6 +115,7 @@ parser.add_argument('--masked_columns', type=str, nargs='+', default=[], help='S
 args = parser.parse_args()
 
 args.run_name = args.run_name + '_' + args.model_type + '_' + args.task_name
+args.pretrain_run_name = args.pretrain_run_name + '_' + args.model_type + '_' + "pretrain"
 
 '''
 read config file
@@ -145,30 +147,25 @@ df.datetime = df.datetime.astype('datetime64[ns]')
 train_df = df.copy(deep=True)
 
 flag_cols = [col for col in train_df.columns if col.startswith('Flag')]
-num_features = len(input_features_col)
 
 '''
 initialize utils object
 '''
 print("target cols: ", args.target_cols)
-utils = Utils(num_features=num_features,
-              inp_cols=input_features_col,
+utils = Utils(inp_cols=input_features_col,
               target_cols=args.target_cols,
               all_cols=all_features_col,
               date_col=['datetime'],
-              flag_col=flag_cols,
               args=args,
               stride=1)
 
-# utils.chloro_index = df.columns.tolist().index('poc')
-
 '''
-split and create windowed dataset or load one 
+Read data path    
 '''
 data_path = os.path.join(args.root_path, args.data_path)
 
 '''
-Train-test split and then window each split
+Train-test-val split and then window each split
 '''
 train_X, train_lake_names = utils.split_and_window(df, config, data_path, split='train')
 val_X, val_lake_names = utils.split_and_window(df, config, data_path, split='val')
@@ -177,7 +174,6 @@ test_X, test_lake_names = utils.split_and_window(df, config, data_path, split='t
 '''
 normalize the data
 '''
-
 train_X = torch.from_numpy(train_X).type(torch.Tensor)
 test_X = torch.from_numpy(test_X).type(torch.Tensor)
 val_X = torch.from_numpy(val_X).type(torch.Tensor)
@@ -187,14 +183,14 @@ test_X = utils.normalize_tensor(test_X, use_stat=True)
 val_X = utils.normalize_tensor(val_X, use_stat=True)
 
 '''
-extract the output
+extract the input-output
 '''
 X_train, Y_train = utils.extract_io(train_X, model=args.model_type)
 X_test, Y_test = utils.extract_io(test_X, model=args.model_type)
 X_val, Y_val = utils.extract_io(val_X, model=args.model_type)
 
 start_seed = 2000
-seeds = [start_seed + 20 for i in range(args.ntrials)]
+seeds = [start_seed + 20 * i for i in range(args.ntrials)]
 
 train_dicts = []
 test_dicts = []
@@ -205,13 +201,21 @@ base_run_name = args.run_name
 if args.task_name=='pretrain':
     
     print(f"|| STARTING PRE-TRAINING ||")
+
+    fix_seed = seeds[0]
+    random.seed(fix_seed)
+    torch.manual_seed(fix_seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(fix_seed)
+    np.random.seed(fix_seed)
+
     '''
     update run name
     '''
     run_name = args.run_name + "_{}_{}"
     
     args.run_name = run_name.format(str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
-    
+
     '''
     model
     '''
@@ -241,9 +245,10 @@ if args.task_name=='pretrain':
                                                           Y_val=Y_val,
                                                           train_lake_names=train_lake_names, 
                                                           )
-
-
-    train_dicts.append(train_eval_dict)
+    # each train_eval_dict correspond to one target
+    # train_eval_dict[0].keys()
+    # dict_keys(['y_pred', 'y_true', 'rmse', 'mask', 'plot_table', 'plot_gt_values', 'horizon_pred_table', 'horizon_gt_values'])
+    train_dicts.append(train_eval_dict) 
     test_dicts.append(test_eval_dict)
     val_dicts.append(val_eval_dict)
 
@@ -257,7 +262,6 @@ if args.task_name=='pretrain':
     plot the mean predictions with the corresponding error bars
     '''
     args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
-
 
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
@@ -276,11 +280,11 @@ elif args.task_name=='finetune':
         os.makedirs(args.finetune_checkpoints_dir)
     
     load_model_path = os.path.join(args.pretrain_checkpoints_dir, args.pretrain_run_name, args.pretrain_ckpt_name)
-    
+    print(f"load model from path = {load_model_path}")
     '''
     Load already pre-trained model
     '''
-    model = torch.load(load_model_path)
+    model = torch.load(load_model_path, weights_only=False)
     
     model.freeze_or_no_freeze(args)
     
@@ -295,7 +299,7 @@ elif args.task_name=='finetune':
         '''
         args.run_name = run_name.format(str(trial), str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
 
-        fix_seed = random.randint(0, 1000)#seeds[trial]
+        fix_seed = seeds[trial]
 
         random.seed(fix_seed)
         torch.manual_seed(fix_seed)
@@ -309,15 +313,20 @@ elif args.task_name=='finetune':
         Starting to train
         '''
         
-        train_eval_dict, test_eval_dict = trainer.train_model(X_train=X_train,
+        train_eval_dict, test_eval_dict, val_eval_dict = trainer.train_model(
+                                                              X_train=X_train,
                                                               Y_train=Y_train,
                                                               X_test=X_test,
                                                               Y_test=Y_test,
-                                                              train_lake_names=train_lake_names, 
-                                                              args=vars(args))
+                                                              args=vars(args),
+                                                              X_val=X_val,
+                                                              Y_val=Y_val,
+                                                              train_lake_names=train_lake_names,
+                                                              )
 
         train_dicts.append(train_eval_dict)
         test_dicts.append(test_eval_dict)
+        val_dicts.append(val_eval_dict)
 
         ckpt_name = args.ckpt_name + '_trial_' + str(trial) + '.pth'
 
@@ -327,29 +336,33 @@ elif args.task_name=='finetune':
 
         torch.save(model, save_model_path)
 
-        if trial==args.ntrials-1:
+    '''
+    plot the mean predictions with the corresponding error bars
+    '''
+    args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
 
-            '''
-            plot the mean predictions with the corresponding error bars
-            '''
-            args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
+    config = init_wandb(vars(args), args.task_name)
 
-            config = init_wandb(vars(args), args.task_name)
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=test_dicts, train_or_val='test')
+    wandb.finish()
 
-            trainer.evaluate_uncertainty(args=vars(args), eval_dict=train_dicts, train_or_val='train')
-            trainer.evaluate_uncertainty(args=vars(args), eval_dict=test_dicts, train_or_val='test')
-            wandb.finish()
-
-            print(f"Done with model {args.task_name} ")
+    print(f"Done with model {args.task_name} ")
 
 elif args.task_name=='zeroshot':
     
     print(f"|| STARTING ZERO-SHOT ||")
     
-    load_model_path = os.path.join(args.pretrain_checkpoints_dir, args.pretrain_run_name, args.pretrain_ckpt_name)
+    if args.ckpt_path:
+        load_model_path = args.ckpt_path
+    else:
+        load_model_path = os.path.join(args.pretrain_checkpoints_dir, args.pretrain_run_name, args.pretrain_ckpt_name)
     
+    print(f"load model from path = {load_model_path}")
+
     '''
-    Load already pre-trained model
+    Load already pre-trained or fine-tuned model
     '''
     model = torch.load(load_model_path, weights_only=False)
     
@@ -364,7 +377,7 @@ elif args.task_name=='zeroshot':
         '''
         args.run_name = run_name.format(str(trial), str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
 
-        fix_seed = random.randint(0, 1000)#seeds[trial]
+        fix_seed = seeds[trial]
 
         random.seed(fix_seed)
         torch.manual_seed(fix_seed)
@@ -382,26 +395,26 @@ elif args.task_name=='zeroshot':
                                                                     Y_train=Y_train,
                                                                     X_test=X_test,
                                                                     Y_test=Y_test,
+                                                                    X_val=X_val,
+                                                                    Y_val=Y_val,
                                                                     )
 
         train_dicts.append(train_eval_dict)
         test_dicts.append(test_eval_dict)
         val_dicts.append(val_eval_dict)
-        
-        if trial==args.ntrials-1:
-            # breakpoint()
-            '''
-            plot the mean predictions with the corresponding error bars
-            '''
-            args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
 
-            config = init_wandb(vars(args), args.task_name)
+    '''
+    plot the mean predictions with the corresponding error bars
+    '''
+    args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
 
-            trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
-            # trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
-            trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=test_dicts, train_or_val='test')
-            wandb.finish()
+    config = init_wandb(vars(args), args.task_name)
 
-            print(f"Done with model {args.task_name} ")
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
+    trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=test_dicts, train_or_val='test')
+    wandb.finish()
+
+    print(f"Done with model {args.task_name} ")
 else:
     print("!! Wrong task name - Aborting !!")

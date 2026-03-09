@@ -1,11 +1,11 @@
-PROJECT_NAME="test_pretrain" 
+PROJECT_NAME="lstm_project" #wandb project name
 DEVICE=0
-LAKE_CONFIG=config.json
+CONFIG_NAME=config.json
 MODEL_TYPE=lstm
 LEARNING_RATE=0.001
-RUN_NAME="test_lstm"
+RUN_NAME="t0"
 
-EPOCHS=50
+EPOCHS=10
 LOOKBACK_WINDOW=24
 HORIZON_WINDOW=1
 LABEL_LEN=12
@@ -14,7 +14,7 @@ WD=0.0001
 
 python -u executor.py \
        --project_name $PROJECT_NAME \
-       --config_name $LAKE_CONFIG \
+       --config_name $CONFIG_NAME \
        --run_name $RUN_NAME \
        --task_name pretrain \
        --lookback_window $LOOKBACK_WINDOW \

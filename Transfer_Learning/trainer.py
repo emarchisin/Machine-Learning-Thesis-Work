@@ -280,13 +280,6 @@ class Trainer():
             for it in tr:
 
                 batch_loss = 0.
-                batch_loss_tf = 0.
-                batch_loss_no_tf = 0.
-                num_tf = 0
-                num_no_tf = 0
-                # batch_test_loss = np.nan
-                
-                encoder_hidden = self.model.encoder.init_hidden(config.batch_size)
                 
                 self.model.train()
                 
@@ -322,12 +315,12 @@ class Trainer():
                 if it % config.eval_freq == 0:
                     with torch.no_grad():
                         self.model.eval()
-                        # print(f"ckpt 1 \n")
+                       
                         if X_val is not None:
                             val_eval_dict = self.evaluate_batch(test_generator=validation_generator)
                             batch_val_loss = val_eval_dict["rmse"].item()
                             val_rmse.append(batch_val_loss)
-                        # print(f"ckpt 2 \n")
+                        
                         train_eval_dict = self.evaluate_batch(test_generator=training_generator)
                         test_eval_dict = self.evaluate_batch(test_generator=testing_generator)
                         
@@ -344,7 +337,8 @@ class Trainer():
                     metrics = {
                         "loss":batch_loss,
                         "val_rmse":batch_val_loss,
-                        "train_rmse":batch_train_loss
+                        "train_rmse":batch_train_loss,
+                        "test_rmse":batch_test_loss
                         }
                 else:
                     metrics = {
@@ -352,38 +346,18 @@ class Trainer():
                         "train_rmse":batch_train_loss,
                         "test_rmse":batch_test_loss
                         }
-                # tr.set_postfix(loss="{0:.3e}".format(batch_loss))
+
                 tr.set_postfix(metrics)
                 wandb.log(metrics)
         
+        val_eval_dicts = None
         with torch.no_grad():
             if X_val is not None:
                 val_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=validation_generator, split='val')
-                # for i, ed in enumerate(val_eval_dicts):
-                #     wandb.summary[f'val_rmse_target_{i}'] = ed["rmse"].item()
-                # wandb.summary['val_rmse_avg'] = np.mean([ed["rmse"].item() for ed in val_eval_dicts])
 
             train_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=training_generator, split='train')
-            # for i, ed in enumerate(train_eval_dicts):
-            #     wandb.summary[f'train_rmse_target_{i}'] = ed["rmse"].item()
-            # wandb.summary['train_rmse_avg'] = np.mean([ed["rmse"].item() for ed in train_eval_dicts])
 
             test_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=testing_generator, split='test')
-            # for i, ed in enumerate(test_eval_dicts):
-            #     wandb.summary[f'test_rmse_target_{i}'] = ed["rmse"].item()
-            # wandb.summary['test_rmse_avg'] = np.mean([ed["rmse"].item() for ed in test_eval_dicts])
-
-        # with torch.no_grad():
-        #     if X_val is not None:
-        #         val_eval_dict = self.evaluate_and_plot_multivariate(test_generator=validation_generator, split='val')
-        #         wandb.summary['val_rmse'] = val_eval_dict["rmse"].item()
-                
-        #     train_eval_dict = self.evaluate_and_plot_multivariate(test_generator=training_generator, split='train')
-        #     test_eval_dict = self.evaluate_and_plot_multivariate(test_generator=testing_generator, split='test')
-            
-        #     wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
-        #     wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
-            
 
         return train_eval_dicts, test_eval_dicts, val_eval_dicts
 
@@ -722,9 +696,6 @@ class Trainer():
         return eval_dicts
 
     def evaluate_and_plot(self, eval_dict, split):
-        # print("Eval dict target shape:", eval_dict['y_true'].shape)
-        # print("Max of gt_values:", gt_values.max())
-        # print("Target index:", self.utils.target_cols[i]) 
 
         masks = eval_dict['mask']
         gt_ = eval_dict['y_true']
@@ -813,23 +784,16 @@ class Trainer():
         testing_set = Dataset(X_test, Y_test, M_x_test, M_y_test)
         testing_generator = torch.utils.data.DataLoader(testing_set, **params)
         
+        val_eval_dicts = None
         with torch.no_grad():
 
             if X_val is not None:
                 val_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=validation_generator, split='val')
-                # wandb.summary['val_rmse'] = val_eval_dict["rmse"].item()
-
-            # train_eval_dict = self.evaluate_and_plot(test_generator=training_generator, split='train')
-            # test_eval_dict = self.evaluate_and_plot(test_generator=testing_generator, split='test')
 
             train_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=training_generator, split='train')
             test_eval_dicts = self.evaluate_and_plot_multivariate(test_generator=testing_generator, split='test')
 
-            # wandb.summary['train_rmse'] = train_eval_dict["rmse"].item()
-            # wandb.summary['test_rmse'] = test_eval_dict["rmse"].item()
-            # wandb.finish()
-
-        return train_eval_dicts, test_eval_dicts, None
+        return train_eval_dicts, test_eval_dicts, val_eval_dicts
         
     def evaluate_uncertainty_multivariate(self, args, eval_dicts, train_or_val):
         """
