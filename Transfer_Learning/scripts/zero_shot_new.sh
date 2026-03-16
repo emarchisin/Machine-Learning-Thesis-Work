@@ -25,7 +25,7 @@ python -u executor.py \
        --device $DEVICE \
        --max_epochs 1 \
        --dropout $DROPOUT \
-       --ntrials 1 \
+       --ntrials 3 \
        --label_len $LABEL_LEN \
        --learning_rate 0.001 \
        --model_type $MODEL_TYPE \

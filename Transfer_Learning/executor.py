@@ -21,7 +21,6 @@ parser = argparse.ArgumentParser(description='TL')
 
 # basic config
 parser.add_argument('--task_name', type=str, required=True, default='train', choices=['pretrain', 'finetune', 'zeroshot'], help='task name, options:[train, evaluate]')
-# parser.add_argument('--zero_shot', type=str, default='True', help='zero-shot evaluation perform')
 
 # data loader
 parser.add_argument('--root_path', type=str, default='./', help='root path of the data, code and model files')

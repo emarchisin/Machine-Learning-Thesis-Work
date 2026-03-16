@@ -3,9 +3,9 @@ DEVICE=0
 CONFIG_NAME=config.json
 MODEL_TYPE=lstm
 LEARNING_RATE=0.001
-RUN_NAME="t0"
+RUN_NAME="test2"
 
-EPOCHS=10
+EPOCHS=100
 LOOKBACK_WINDOW=24
 HORIZON_WINDOW=1
 LABEL_LEN=12
@@ -28,7 +28,7 @@ python -u executor.py \
        --learning_rate $LEARNING_RATE \
        --model_type $MODEL_TYPE \
        --horizon_csv_path ./horizon_csv_${MODEL_TYPE} \
-       --source_filename "mendota_observed.csv" \
+       --source_filename "mendota_observed_nan.csv" \
        --c_out 3 \
        --target_cols poc DO_filled secchi_m \
        --masked_columns poc DO_filled secchi_m\

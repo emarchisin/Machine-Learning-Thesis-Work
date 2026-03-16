@@ -464,38 +464,38 @@ class Utils:
         wandb.log({f'{train_or_val}_target_{feature_id}_predictions_csv': wandb.Table(dataframe=results_df)})
 
     def compute_horizon_rmse(self, eval_ls, train_or_val, feature_id=0):
-        
-        rmse_values = []
+        # For each horizon, compute the RMSE over trials.
+        rmse_horizons = []
         std_values = []
         
         ntrials = len(eval_ls)
         
         gt_values = eval_ls[0]['horizon_gt_values']
         
-        for i in range(self.output_window):
+        for h_idx in range(self.output_window):
             rmse_trials = []
             for trial in range(ntrials):
                 T_pred_table = eval_ls[trial]['horizon_pred_table']
                 # plot_table = eval_ls[trial]['plot_table']
-                rmse_trials.append(self.compute_rmse(i, T_pred_table, gt_values))
+                rmse_trials.append(self.compute_rmse(h_idx, T_pred_table, gt_values))
                 # rmse_trials.append(self.compute_rmse(i, plot_table, gt_values))
                 
             rmse_trials = np.array(rmse_trials)
-            rmse_values.append((rmse_trials.mean(), rmse_trials.std())) # (mean, std) over trials for each H 
+            rmse_horizons.append((np.nanmean(rmse_trials), np.nanstd(rmse_trials)))
         
-        rmse_values = pd.DataFrame(rmse_values, columns=['RMSE', 'STD'], index=range(1,self.output_window+1))
+        rmse_horizons = pd.DataFrame(rmse_horizons, columns=['RMSE', 'STD'], index=range(1,self.output_window+1))
         filename = '{}_target{}_H{}_{}_{}.csv'.format(
         train_or_val, feature_id, self.output_window, self.lake, self.args.run_name.partition('_2')[0]
         )
         path = os.path.join(self.horizon_csv_path, filename)
         os.makedirs(self.horizon_csv_path, exist_ok=True)
-        rmse_values.to_csv(path, index=False)
+        rmse_horizons.to_csv(path, index=False)
 
-        y = rmse_values.RMSE.values.tolist()
-        y_std = rmse_values.STD.values.tolist()
+        y = rmse_horizons.RMSE.values.tolist()
+        y_std = rmse_horizons.STD.values.tolist()
 
-        x = rmse_values.index.tolist()
-        xlabel = ['T+'+str(i) for i in rmse_values.index]
+        x = rmse_horizons.index.tolist()
+        xlabel = ['T+'+str(i) for i in rmse_horizons.index]
         fig,ax = plt.subplots()
         
         fig.set_figheight(4)
@@ -520,21 +520,24 @@ class Utils:
 
         plt.close()
         
-        return rmse_values
+        return rmse_horizons
     
-    def compute_rmse(self, i, ptable, gt_values):
-    
-        tk = ptable.iloc[i,:].values
-        null_inds = np.where(np.isnan(tk))[0]
+    def compute_rmse(self, h_idx, ptable, gt_values):
+        pred = ptable.iloc[h_idx,:].values
         mask = np.ones(gt_values.shape)
-        mask[null_inds]= 0
-        tk = np.nan_to_num(tk)
-        unreduced_loss = (tk-gt_values)**2
+        mask[np.isnan(pred)] = 0
+        mask[np.isnan(gt_values)] = 0
+
+        pred = np.nan_to_num(pred)
+        gt_clean = np.nan_to_num(gt_values)
+
+        unreduced_loss = (pred - gt_clean)**2
         unreduced_loss = (unreduced_loss * mask).sum()
         
         non_zero_elements = mask.sum()
+        if non_zero_elements == 0:
+            return np.nan
+
         loss = unreduced_loss / non_zero_elements
-        
         rmse = loss**0.5
-        # print(f"rmse = {rmse}")
         return rmse

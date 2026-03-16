@@ -332,19 +332,21 @@ class Trainer():
                     # if early_stop and early_stopper.early_stop(batch_val_loss):
                     #     print("Early stopping")
                     #     break
-                # progress bar
+                current_lr = optimizer.param_groups[0]['lr']
                 if X_val is not None:
                     metrics = {
                         "loss":batch_loss,
                         "val_rmse":batch_val_loss,
                         "train_rmse":batch_train_loss,
-                        "test_rmse":batch_test_loss
+                        "test_rmse":batch_test_loss,
+                        "lr":current_lr
                         }
                 else:
                     metrics = {
                         "loss":batch_loss,
                         "train_rmse":batch_train_loss,
-                        "test_rmse":batch_test_loss
+                        "test_rmse":batch_test_loss,
+                        "lr":current_lr
                         }
 
                 tr.set_postfix(metrics)
@@ -689,7 +691,7 @@ class Trainer():
             for k, v in full_eval.items()
             }
 
-            eval_dict_i = self.evaluate_and_plot(sliced_eval_dict, split)
+            eval_dict_i = self.evaluate_and_plot(sliced_eval_dict, split) 
             # breakpoint()
             eval_dicts.append(eval_dict_i)
         
@@ -710,24 +712,22 @@ class Trainer():
 
         mask_sum = masks.sum(dim=(1, 2))
 
-        gt_df = pd.DataFrame(gt_plot.cpu().numpy()[:,:,0])
-        gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values
+        gt_df = pd.DataFrame(gt_plot.cpu().numpy()[:,:,0]) # masked
+        gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values masked
 
         T_pred_table, plot_df, plot_gt_values = self.utils.predictionTable(pred_df=pred_plot, gt_values=gt_values, split=split)
         eval_dict['plot_table'] = plot_df
         eval_dict['plot_gt_values'] = plot_gt_values
 
         '''
-        compute rmse
+        compute rmse (using masked pred/gt so NaN positions are excluded)
         '''
-        gt_df = pd.DataFrame(gt_.cpu().numpy()[:,:,0])
-        gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values
+        # gt_df_masked = pd.DataFrame(gt_plot.cpu().numpy()[:,:,0])
+        # gt_values_masked = np.append(gt_df[0].values, gt_df.iloc[-1,1:])
 
-        predtable, _, _ = self.utils.predictionTable(pred_df=pred, gt_values=gt_values, split=split)
-        # breakpoint()
-        eval_dict['horizon_pred_table'] = predtable
+        # predtable, _, _ = self.utils.predictionTable(pred_df=pred_plot, gt_values=gt_values_masked, split=split)
+        eval_dict['horizon_pred_table'] = T_pred_table # predictions for one date.
         eval_dict['horizon_gt_values'] = gt_values
-        
         # rmse_values = self.utils.compute_horizon_rmse(T_pred_table=predtable, gt_values=gt_values, train_or_val=split)
         return eval_dict
     
@@ -814,25 +814,22 @@ class Trainer():
         # Evaluate uncertainty for each feature
         for i, eval_dicts_for_feature in enumerate(eval_dicts_by_feature): #for loop over features
             feature = self.utils.target_cols[i]
-            feature_rmses = self.evaluate_uncertainty(args, eval_dicts_for_feature, f"{train_or_val}", feature) # (mean,std) over trials for each H
+            # (mean,std) over trials for each H
+            feature_rmses = self.evaluate_uncertainty(args, eval_dicts_for_feature, f"{train_or_val}", feature)
             # breakpoint()
-            wandb.summary[train_or_val + "_" + feature + '_rmse'] = feature_rmses.RMSE.values.mean() 
+            wandb.summary[train_or_val + "_" + feature + '_rmse'] = feature_rmses.RMSE.values.mean() # Mean over horizons
             wandb.summary[train_or_val + "_" + feature + '_rmse_std'] = feature_rmses.STD.values.mean() 
             all_rmses.append(feature_rmses)
 
         # breakpoint()
-        all_rmses = np.concatenate(all_rmses)
-        wandb.summary[f"{train_or_val}_final_rmse"] = all_rmses.mean()
-        wandb.summary[f"{train_or_val}_final_rmse_std"] = all_rmses.std()
+        all_rmse_dfs = pd.concat(all_rmses)
+        wandb.summary[f"{train_or_val}_final_rmse"] = all_rmse_dfs.RMSE.mean()
+        wandb.summary[f"{train_or_val}_final_rmse_std"] = all_rmse_dfs.STD.mean()
 
     def evaluate_uncertainty(self, args, eval_dict, train_or_val, feature_id=0):
-        rmse_values=self.utils.compute_horizon_rmse(eval_dict, train_or_val, feature_id)
+        rmse_values=self.utils.compute_horizon_rmse(eval_dict, train_or_val, feature_id) #list of size output_window
         err_std = rmse_values.STD.values
         # breakpoint()
         self.utils.plotTable(eval_dict, train_or_val, err_std, feature_id)
 
-        # rmses = []
-        # for trial in range(len(eval_dict)):
-        #     rmses.append(eval_dict[trial]['rmse'].item())
-        # rmses = np.array(rmses)
         return rmse_values
