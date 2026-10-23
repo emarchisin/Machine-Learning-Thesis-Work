@@ -5,11 +5,11 @@ MODEL_TYPE=lstm
 LEARNING_RATE=0.001
 RUN_NAME="t0"
 
-EPOCHS=10
+EPOCHS=200
 LOOKBACK_WINDOW=24
 HORIZON_WINDOW=1
 LABEL_LEN=12
-DROPOUT=0.01
+DROPOUT=0.1
 WD=0.0001
 
 python -u executor.py \
@@ -34,8 +34,8 @@ python -u executor.py \
        --masked_columns poc DO_filled secchi_m\
        --num_layers 4\
        --hidden_feature_size 128 \
-       --batch_size 256 \
-       --max_lr 0.003 \
+       --batch_size 128 \
+       --max_lr 0.001 \
        --div_factor 10\
        --final_div_factor 1.05 \
        --pct_start 0.3 \
