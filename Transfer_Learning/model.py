@@ -1,3 +1,4 @@
+
 import random
 import numpy as np
 import pandas as pd
@@ -221,9 +222,14 @@ class seq2seq(nn.Module):
         out_cloned = outputs.clone()
 
         # out_cloned[:, :, 0] = torch.clamp(outputs[:, :, 0], min=alpha)
+    
         out_cloned = torch.clamp(outputs, min=alpha)
-        
-        return out_cloned
+       
+        if self.training: #em addition
+            return out_cloned
+        else:
+            return out_cloned, encoder_output
+        #return out_cloned
     
     def freeze_or_no_freeze(self, args):
 

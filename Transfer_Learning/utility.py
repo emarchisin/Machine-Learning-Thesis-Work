@@ -59,6 +59,10 @@ class Utils:
         # self.chloro_sub_index = self.all_io_cols.index(self.target_cols) #index within the all_io_cols
         # self.chloro_index = 0 #index within the original set of columns
     
+    def _cross_split(self):
+        # em change (daily-lookback experiment); absent or 'false' = original behaviour
+        return str(getattr(self.args, 'cross_split_history', 'false')).lower() == 'true'
+
     def load_pickle(self, lake_path):
         
         lake_arr = None
@@ -163,11 +167,18 @@ class Utils:
                 
                 
             elif split=='val':
-                train_df = df_temp.iloc[train_end_index:val_end_index, :].reset_index(drop='true')
+                # em change (daily-lookback experiment): with --cross_split_history true, start the
+                # slice input_window rows early so the first window's TARGET is the first val row.
+                # Only inputs from the preceding split are used (targets are masked from the inputs).
+                # val_dates then include those history rows, which is what predictionTable expects
+                # (it drops the first input_window dates).
+                start = train_end_index - self.input_window if self._cross_split() else train_end_index
+                train_df = df_temp.iloc[max(start, 0):val_end_index, :].reset_index(drop='true')
                 self.val_size = train_df.shape[0]
                 self.val_dates = train_df.datetime.values
             else:
-                train_df = df_temp.iloc[val_end_index:test_end_index, :].reset_index(drop='true')
+                start = val_end_index - self.input_window if self._cross_split() else val_end_index
+                train_df = df_temp.iloc[max(start, 0):test_end_index, :].reset_index(drop='true')
                 self.test_size = train_df.shape[0]
                 self.test_dates = train_df.datetime.values
                     
@@ -481,7 +492,7 @@ class Utils:
                 # rmse_trials.append(self.compute_rmse(i, plot_table, gt_values))
                 
             rmse_trials = np.array(rmse_trials)
-            rmse_values.append((rmse_trials.mean(), rmse_trials.std())) # (mean, std) over trials for each H 
+            rmse_values.append((np.nanmean(rmse_trials), np.nanstd(rmse_trials))) # (mean, std) over trials for each H; masked-eval change: NaN-safe
         
         rmse_values = pd.DataFrame(rmse_values, columns=['RMSE', 'STD'], index=range(1,self.output_window+1))
         filename = '{}_target{}_H{}_{}_{}.csv'.format(
@@ -523,18 +534,21 @@ class Utils:
         return rmse_values
     
     def compute_rmse(self, i, ptable, gt_values):
-    
+        # masked-eval change (ported from masked-loss branch 43a2f67): exclude hours
+        # where either the prediction or the ground truth is missing.
         tk = ptable.iloc[i,:].values
-        null_inds = np.where(np.isnan(tk))[0]
         mask = np.ones(gt_values.shape)
-        mask[null_inds]= 0
+        mask[np.isnan(tk)] = 0
+        mask[np.isnan(gt_values)] = 0
         tk = np.nan_to_num(tk)
-        unreduced_loss = (tk-gt_values)**2
+        gt_clean = np.nan_to_num(gt_values)
+        unreduced_loss = (tk - gt_clean)**2
         unreduced_loss = (unreduced_loss * mask).sum()
-        
+
         non_zero_elements = mask.sum()
+        if non_zero_elements == 0:
+            return np.nan
         loss = unreduced_loss / non_zero_elements
-        
+
         rmse = loss**0.5
-        # print(f"rmse = {rmse}")
         return rmse

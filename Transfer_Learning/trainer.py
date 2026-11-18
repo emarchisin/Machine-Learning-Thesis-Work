@@ -1,3 +1,5 @@
+
+import os
 import random
 import numpy as np
 import pandas as pd
@@ -275,6 +277,11 @@ class Trainer():
         
         torch.autograd.set_detect_anomaly(True)
         
+        # em change (daily-lookback experiment): optionally keep the weights from the epoch with the
+        # lowest validation RMSE and restore them after training (--restore_best_val true).
+        # Default 'false' = original behaviour (the final epoch is kept).
+        restore_best = str(config.get('restore_best_val', 'false')).lower() == 'true'
+        best_val, best_state, best_epoch = float('inf'), None, -1
         # ----------------------------------------
         with trange(n_epochs) as tr:
             for it in tr:
@@ -329,6 +336,9 @@ class Trainer():
                         
                         train_rmse.append(batch_train_loss)
                         test_rmse.append(batch_test_loss)
+                        if restore_best and X_val is not None and batch_val_loss < best_val:
+                            best_val, best_epoch = batch_val_loss, it
+                            best_state = copy.deepcopy(self.model.state_dict())
                     # if early_stop and early_stopper.early_stop(batch_val_loss):
                     #     print("Early stopping")
                     #     break
@@ -350,6 +360,11 @@ class Trainer():
                 tr.set_postfix(metrics)
                 wandb.log(metrics)
         
+        if restore_best and best_state is not None:
+            self.model.load_state_dict(best_state)
+            print(f"Restored weights from epoch {best_epoch + 1} (lowest val RMSE {best_val:.4f})")
+            wandb.summary["best_val_epoch"] = best_epoch + 1
+
         val_eval_dicts = None
         with torch.no_grad():
             if X_val is not None:
@@ -583,6 +598,7 @@ class Trainer():
         eval_outputs = []
         eval_masks = []
         target_samples = []
+        all_embeddings= [] #em
         
         for input_batch, target_batch, maskX, maskY in tqdm(testing_generator):
             if input_batch.device!=self.device or target_batch.device!=self.device:
@@ -592,20 +608,27 @@ class Trainer():
             with torch.cuda.amp.autocast():
                 
                 if not maskY.eq(0).all():
-                    outputs = self.model(input_batch=input_batch, alpha=self.alpha)
+                    outputs, embeddings = self.model(input_batch=input_batch, alpha=self.alpha) #em change
+
+                    
                 else:
                     outputs = torch.zeros_like(maskY)
+                
+                last_state = embeddings[:, -1, :]  # last timestep embedding em
+                all_embeddings.append(last_state.detach().cpu()) #em
                 
                 eval_outputs.append(outputs)
                 eval_masks.append(maskY)
                 target_samples.append(target_batch)
                 
+                
         # np_outputs = outputs.detach()
         eval_outputs = torch.cat(eval_outputs, dim=0)
         eval_masks = torch.cat(eval_masks, dim=0)
         target_samples = torch.cat(target_samples, dim=0)
+        all_embeddings = torch.cat(all_embeddings, dim=0) #em
         
-        return eval_outputs, eval_masks, target_samples
+        return eval_outputs, eval_masks, target_samples, all_embeddings
     
     def predict_batch_tf(self, testing_generator, target_len):
         '''
@@ -648,18 +671,31 @@ class Trainer():
         return eval_outputs, eval_masks, target_samples
 
 
-    def evaluate_batch(self, test_generator, unnorm=True):
+    def evaluate_batch(self, test_generator, unnorm=True, split=None):
         
         if self.args['model_type']=='transformer':
             y_pred, y_masks, Y_test = self.predict_batch_tf(test_generator, self.utils.output_window)
         else:
-            y_pred, y_masks, Y_test = self.predict_batch_lstm(test_generator, self.utils.output_window)
+            y_pred, y_masks, Y_test, embeddings = self.predict_batch_lstm(test_generator, self.utils.output_window) #em change
         
         if unnorm:
             # unnormalize the data
             y_pred = y_pred*self.std_targets + self.mean_targets
             Y_test = Y_test*self.std_targets + self.mean_targets
-
+            
+        # em change: tag each save with the run name (unique per pretrain
+        # invocation and per finetune/zero-shot trial, since run_name already
+        # carries a trial index + date/time stamp) and the data split, so
+        # independent seed runs no longer silently overwrite each others'
+        # embeddings. The old fixed filename is also still written for any
+        # existing downstream script that expects it.
+        run_tag = str(self.args.get("run_name", "run")).replace("/", "-").replace(" ", "_")
+        split_tag = split if split is not None else "unknown_split"
+        emb_dir = "embeddings_by_run"
+        os.makedirs(emb_dir, exist_ok=True)
+        emb_path = os.path.join(emb_dir, f"lstm_embeddings_{run_tag}_{split_tag}.npy")
+        np.save(emb_path, embeddings.numpy())
+        np.save("lstm_embeddings.npy", embeddings.numpy()) #em change
         sqred_err = (y_pred-Y_test)**2 #.mean())**0.5
         rmse = ((sqred_err * y_masks).sum() / y_masks.sum())**0.5
         evaluate_dict = {
@@ -679,7 +715,7 @@ class Trainer():
             eval_dicts: List of eval_dicts (one per target)
         """
 
-        full_eval = self.evaluate_batch(test_generator=test_generator)
+        full_eval = self.evaluate_batch(test_generator=test_generator, split=split)
         eval_dicts = []
         
         num_targets = len(self.utils.targets_index)
@@ -718,14 +754,11 @@ class Trainer():
         eval_dict['plot_gt_values'] = plot_gt_values
 
         '''
-        compute rmse
+        compute rmse (masked-eval change, ported from masked-loss branch 43a2f67):
+        use the masked prediction table and masked ground truth, so hours with a
+        missing target (NaN) are excluded instead of being compared against 0.
         '''
-        gt_df = pd.DataFrame(gt_.cpu().numpy()[:,:,0])
-        gt_values = np.append(gt_df[0].values, gt_df.iloc[-1,1:]) # ground-truth values
-
-        predtable, _, _ = self.utils.predictionTable(pred_df=pred, gt_values=gt_values, split=split)
-        # breakpoint()
-        eval_dict['horizon_pred_table'] = predtable
+        eval_dict['horizon_pred_table'] = T_pred_table
         eval_dict['horizon_gt_values'] = gt_values
         
         # rmse_values = self.utils.compute_horizon_rmse(T_pred_table=predtable, gt_values=gt_values, train_or_val=split)
@@ -821,9 +854,11 @@ class Trainer():
             all_rmses.append(feature_rmses)
 
         # breakpoint()
-        all_rmses = np.concatenate(all_rmses)
-        wandb.summary[f"{train_or_val}_final_rmse"] = all_rmses.mean()
-        wandb.summary[f"{train_or_val}_final_rmse_std"] = all_rmses.std()
+        # masked-eval change: average the RMSE column only (previously RMSE and STD
+        # columns were averaged together)
+        all_rmse_dfs = pd.concat(all_rmses)
+        wandb.summary[f"{train_or_val}_final_rmse"] = all_rmse_dfs.RMSE.mean()
+        wandb.summary[f"{train_or_val}_final_rmse_std"] = all_rmse_dfs.STD.mean()
 
     def evaluate_uncertainty(self, args, eval_dict, train_or_val, feature_id=0):
         rmse_values=self.utils.compute_horizon_rmse(eval_dict, train_or_val, feature_id)

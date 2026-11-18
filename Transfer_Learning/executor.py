@@ -1,3 +1,4 @@
+
 import argparse
 import torch
 import random
@@ -44,6 +45,11 @@ parser.add_argument('--ckpt_path', type=str, default='', help='direct path to a 
 
 # pretraining task
 parser.add_argument('--lookback_window', type=int, default=21, help='Input window')
+# em change (daily-lookback experiment): let val/test windows take their lookback history from the
+# end of the preceding split (inputs only; targets are masked from the inputs), so long lookbacks
+# do not drop the first lookback_window rows of val and test. Default 'false' = original behaviour.
+parser.add_argument('--restore_best_val', type=str, default='false', help="'true': keep the weights from the epoch with the lowest validation RMSE (em change, daily-lookback experiment)")
+parser.add_argument('--cross_split_history', type=str, default='false', help="'true': val/test windows may start in the preceding split")
 parser.add_argument('--horizon_window', type=int, default=14, help='Output window')
 parser.add_argument('--label_len', type=int, default=7, help='Input length to the decoder')
 parser.add_argument('--horizon_range', nargs='+', type=int, default=[1], help='List of integers')
@@ -202,22 +208,8 @@ if args.task_name=='pretrain':
     
     print(f"|| STARTING PRE-TRAINING ||")
 
-    fix_seed = seeds[0]
-    random.seed(fix_seed)
-    torch.manual_seed(fix_seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed(fix_seed)
-    np.random.seed(fix_seed)
-
     '''
-    update run name
-    '''
-    run_name = args.run_name + "_{}_{}"
-    
-    args.run_name = run_name.format(str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
-
-    '''
-    model
+    model/ckpt dir
     '''
     train_checkpoints_dir = os.path.join(args.pretrain_checkpoints_dir, base_run_name) 
     print(f"ckpt dir = {train_checkpoints_dir}")
@@ -225,44 +217,122 @@ if args.task_name=='pretrain':
     if not os.path.exists(train_checkpoints_dir):
         os.makedirs(train_checkpoints_dir)
 
-    if args.model_type=='transformer':
-        model = TFModel(args)
+    if args.ntrials == 1:
+        # --- original single-run behavior, kept exactly as before so the
+        # default "ckpt_latest.pth" checkpoint name (what finetune/zero-shot
+        # load by default via --pretrain_ckpt_name) is unaffected ---
+        fix_seed = seeds[0]
+        random.seed(fix_seed)
+        torch.manual_seed(fix_seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed(fix_seed)
+        np.random.seed(fix_seed)
+
+        run_name = args.run_name + "_{}_{}"
+        args.run_name = run_name.format(str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
+
+        if args.model_type=='transformer':
+            model = TFModel(args)
+        else:
+            model = seq2seq(input_size=len(input_features_col),
+                            utils=utils,
+                            args=args) 
+
+        trainer = Trainer(vars(args), model, utils)
+        train_eval_dict, test_eval_dict, val_eval_dict = trainer.train_model(
+                                                              X_train=X_train,
+                                                              Y_train=Y_train,
+                                                              X_test=X_test,
+                                                              Y_test=Y_test,
+                                                              args=vars(args),
+                                                              X_val=X_val,
+                                                              Y_val=Y_val,
+                                                              train_lake_names=train_lake_names, 
+                                                              )
+        # each train_eval_dict correspond to one target
+        train_dicts.append(train_eval_dict) 
+        test_dicts.append(test_eval_dict)
+        val_dicts.append(val_eval_dict)
+
+        ckpt_name = args.ckpt_name +'.pth'
+        model_path = os.path.join(train_checkpoints_dir, ckpt_name)
+        print(f"model_path = {model_path}")
+
+        torch.save(model, model_path)
+
+        args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
+
     else:
-        model = seq2seq(input_size=len(input_features_col),
-                        utils=utils,
-                        args=args) 
-    '''
-    Starting to train
-    '''
-    trainer = Trainer(vars(args), model, utils)
-    train_eval_dict, test_eval_dict, val_eval_dict = trainer.train_model(
-                                                          X_train=X_train,
-                                                          Y_train=Y_train,
-                                                          X_test=X_test,
-                                                          Y_test=Y_test,
-                                                          args=vars(args),
-                                                          X_val=X_val,
-                                                          Y_val=Y_val,
-                                                          train_lake_names=train_lake_names, 
-                                                          )
-    # each train_eval_dict correspond to one target
-    # train_eval_dict[0].keys()
-    # dict_keys(['y_pred', 'y_true', 'rmse', 'mask', 'plot_table', 'plot_gt_values', 'horizon_pred_table', 'horizon_gt_values'])
-    train_dicts.append(train_eval_dict) 
-    test_dicts.append(test_eval_dict)
-    val_dicts.append(val_eval_dict)
+        # em change: real multi-trial loop for genuine seed-robustness
+        # reruns (e.g. for a later CKA check across trials). Unlike
+        # finetune's trial loop, which intentionally reuses one
+        # model/trainer across trials, each trial here gets a FRESH model
+        # and its own seed, so trials are independent replicates rather
+        # than continued training. Each trial also gets its own
+        # trial-tagged run_name, so -- combined with the trainer.py save
+        # fix -- every trial's embeddings land in their own file under
+        # embeddings_by_run/ automatically instead of overwriting one
+        # another.
+        run_name = args.run_name + "_trial_{}_{}_{}"
 
-    ckpt_name = args.ckpt_name +'.pth'
-    model_path = os.path.join(train_checkpoints_dir, ckpt_name)
-    print(f"model_path = {model_path}")
+        for trial in range(args.ntrials):
 
-    torch.save(model, model_path)
+            fix_seed = seeds[trial]
+            random.seed(fix_seed)
+            torch.manual_seed(fix_seed)
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed(fix_seed)
+            np.random.seed(fix_seed)
+
+            args.run_name = run_name.format(str(trial), str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
+
+            if args.model_type=='transformer':
+                model = TFModel(args)
+            else:
+                model = seq2seq(input_size=len(input_features_col),
+                                utils=utils,
+                                args=args) 
+
+            trainer = Trainer(vars(args), model, utils)
+            train_eval_dict, test_eval_dict, val_eval_dict = trainer.train_model(
+                                                                  X_train=X_train,
+                                                                  Y_train=Y_train,
+                                                                  X_test=X_test,
+                                                                  Y_test=Y_test,
+                                                                  args=vars(args),
+                                                                  X_val=X_val,
+                                                                  Y_val=Y_val,
+                                                                  train_lake_names=train_lake_names, 
+                                                                  )
+            train_dicts.append(train_eval_dict) 
+            test_dicts.append(test_eval_dict)
+            val_dicts.append(val_eval_dict)
+
+            ckpt_name = args.ckpt_name + '_trial_' + str(trial) + '.pth'
+            model_path = os.path.join(train_checkpoints_dir, ckpt_name)
+            print(f"model_path = {model_path}")
+
+            torch.save(model, model_path)
+
+            # em change: close out this trial's wandb run before the next
+            # trial calls init_wandb() again -- otherwise wandb keeps
+            # logging into the same run (no finish = no new run), so the
+            # online dashboard shows one continuous graph spanning all
+            # trials' epochs under the first trial's name instead of a
+            # separate curve per trial.
+            wandb.finish()
+
+        args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
+
+        # em change: start a fresh run for the across-trial summary below,
+        # since each trial's run is now already finished above (ntrials==1
+        # skips this -- its single run is still open and picks up the
+        # summary the same way it always has).
+        config = init_wandb(vars(args), args.task_name)
 
     '''
     plot the mean predictions with the corresponding error bars
     '''
-    args.run_name = run_name.format("final", str(datetime.datetime.now().date()), str(datetime.datetime.now().time()))
-
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=train_dicts, train_or_val='train')
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=val_dicts, train_or_val='val')
     trainer.evaluate_uncertainty_multivariate(args=vars(args), eval_dicts=test_dicts, train_or_val='test')
@@ -335,6 +405,10 @@ elif args.task_name=='finetune':
         print(f"model_path = {save_model_path}")
 
         torch.save(model, save_model_path)
+
+        # em change: close out this trial's wandb run -- see matching
+        # comment in the pretrain branch above for why this is needed.
+        wandb.finish()
 
     '''
     plot the mean predictions with the corresponding error bars

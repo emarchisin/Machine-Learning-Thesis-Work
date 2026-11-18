@@ -8,3 +8,9 @@
 */train_checkpoints/*
 */wandb/
 *.log
+.DS_Store
+.spyproject/
+*.npy
+*.bak*
+*.png
+logs/
