@@ -75,4 +75,4 @@ Written inside `Transfer_Learning/`:
 
 ## License
 
-To be added.
+MIT License. See `LICENSE`.
