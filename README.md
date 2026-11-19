@@ -2,7 +2,7 @@
 
 LSTM code for the machine learning (ML) and knowledge-guided machine learning (KGML) models in:
 
-> Marchisin, Fatemi, McAfee, Ladwig, Neog, Karpatne, and Hanson. *Lake Water Quality Predictions Across Timescales using KGML.* Submitted to *Water Resources Research*.
+> Marchisin, Fatemi, McAfee, Ladwig, Neog, Karpatne, and Hanson. *Lake Water Quality Predictions Across Timescales using KGML.* In prep for submission to *Water Resources Research*.
 
 The models predict hourly dissolved oxygen (DO), particulate organic carbon (POC), and Secchi depth in Lake Mendota, Wisconsin, USA, from 2016 to 2024.
 
