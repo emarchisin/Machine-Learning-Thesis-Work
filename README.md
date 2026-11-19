@@ -24,7 +24,13 @@ Each run splits the record into training (first 60%), validation (next 20%), and
 
 ## Requirements
 
-Python 3.9 with the packages in `requirements.txt`. Runs use a GPU if one is available and the CPU otherwise. Training is logged to [Weights & Biases](https://wandb.ai); run `wandb login` first, or `wandb offline` to log locally.
+Python 3.9 (tested with 3.9.23) with the packages in `requirements.txt`:
+
+```bash
+pip install -r requirements.txt
+```
+
+Runs use a GPU if one is available and the CPU otherwise. Training is logged to [Weights & Biases](https://wandb.ai); run `wandb login` first, or `wandb offline` to log locally.
 
 ## Running the models
 
