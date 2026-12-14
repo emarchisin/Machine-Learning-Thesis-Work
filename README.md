@@ -11,14 +11,14 @@ The models predict hourly dissolved oxygen (DO), particulate organic carbon (POC
 
 ## Data
 
-The model input files are published in the Environmental Data Initiative (EDI) data package that accompanies the manuscript (citation to be added). Place them in `data/`:
+The model input files are published in the Environmental Data Initiative (EDI) data package that accompanies the manuscript (https://doi.org/10.6073/pasta/216eabc136bea13796c22f79501e386e). Place them in `data/`:
 
 | File | Contents |
 | --- | --- |
 | `ME_obsdata16-24_4.csv` | Hourly observations and meteorology, 2016-03-21 15:00 to 2024-10-28 06:00 |
 | `ME_PB_output.csv` | Hourly Lake-M3 output for the same period |
 
-All times are Central Standard Time (UTC−6, no daylight saving). The target columns are `DO_filled`, `poc`, and `secchi_m`. All other columns except `datetime` are model inputs.
+The target columns are `DO_filled`, `poc`, and `secchi_m`. All other columns except `datetime` are model inputs.
 
 Each run splits the record into training (first 60%), validation (next 20%), and testing (last 20%) periods, set in `config/config.json`. Inputs are standardized with the mean and standard deviation of the training period.
 
@@ -29,8 +29,6 @@ Python 3.9 (tested with 3.9.23) with the packages in `requirements.txt`:
 ```bash
 pip install -r requirements.txt
 ```
-
-Runs use a GPU if one is available and the CPU otherwise. Training is logged to [Weights & Biases](https://wandb.ai); run `wandb login` first, or `wandb offline` to log locally.
 
 ## Running the models
 
