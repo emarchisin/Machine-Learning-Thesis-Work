@@ -60,7 +60,6 @@ Each step can also be run on its own with `scripts/pretrain_new.sh` (steps 1 and
 | Weight decay | 0.0001 | 0.0001 |
 | Maximum learning rate (one-cycle schedule) | 0.001 | 0.0001 |
 | Frozen layers | none | encoder |
-| Random seed | 2000 | 2000 |
 
 ## Outputs
 
